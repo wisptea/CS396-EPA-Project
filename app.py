@@ -93,6 +93,9 @@ def facility():
 def upload():
     return render_template('Uploadpage.html')
 
+@app.route('/visualization')
+def visualization():
+    return render_template('Visualization.html')
 
 # ============================================================
 # DATASET STATISTICS
@@ -1505,6 +1508,130 @@ def get_analytical_dataset():
         if cursor: cursor.close()
         if connection and connection.is_connected(): connection.close()
 
+# =================================
+# VISUALIZATION DASHBOARD
+# =================================
+
+@app.route('/api/visualization/data', methods=['GET'])
+def visualization_data():
+
+    connection = None
+    cursor = None
+
+    try:
+        year = request.args.get('year', '')
+        state = request.args.get('state', '')
+        fuel = request.args.get('fuel', '')
+
+        connection = get_db_connection()
+        cursor = connection.cursor(dictionary=True)
+
+        query = """
+            SELECT
+                e.reporting_year,
+                e.facility_id,
+                f.facility_name,
+                f.state,
+                f.latitude,
+                f.longitude,
+
+                e.unit_id,
+                e.primary_fuel_type,
+
+                e.gross_load_mwh,
+                e.heat_input_mmbtu,
+
+                e.co2_mass_short_tons,
+                e.so2_mass_short_tons,
+                e.nox_mass_short_tons,
+
+                e.co2_rate_short_tons_mmbtu,
+                e.so2_rate_lbs_mmbtu,
+                e.nox_rate_lbs_mmbtu,
+
+                u.unit_type,
+                u.so2_controls,
+                u.nox_controls,
+                u.pm_controls
+
+            FROM Annual_Emissions e
+
+            JOIN Facilities f
+                ON e.facility_id = f.facility_id
+
+            LEFT JOIN Units u
+                ON e.facility_id = u.facility_id
+                AND e.unit_id = u.unit_id
+
+            WHERE 1=1
+        """
+
+        params = []
+
+        if year:
+            query += " AND e.reporting_year = %s"
+            params.append(int(year))
+
+        if state:
+            query += " AND f.state = %s"
+            params.append(state)
+
+        if fuel:
+            query += " AND e.primary_fuel_type = %s"
+            params.append(fuel)
+
+        query += " ORDER BY e.reporting_year ASC"
+
+        cursor.execute(query, params)
+
+        records = cursor.fetchall()
+
+        # Convert Decimal values into JSON-compatible numbers.
+        import decimal
+
+        def convert_values(records):
+            converted = []
+
+            for record in records:
+                converted_record = {}
+
+                for key, value in record.items():
+                    if isinstance(value, decimal.Decimal):
+                        converted_record[key] = float(value)
+                    elif isinstance(value, (date, datetime)):
+                        converted_record[key] = value.isoformat()
+                    else:
+                        converted_record[key] = value
+
+                converted.append(converted_record)
+
+            return converted
+
+        from datetime import date, datetime
+
+        records = convert_values(records)
+
+        return jsonify({
+            "status": "success",
+            "total_records": len(records),
+            "data": records
+        })
+
+    except Exception as error:
+
+        print("Visualization error:", error)
+
+        return jsonify({
+            "status": "error",
+            "message": str(error)
+        }), 500
+
+    finally:
+        if cursor:
+            cursor.close()
+
+        if connection and connection.is_connected():
+            connection.close()
 
 
 @app.route('/analysis')
