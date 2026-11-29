@@ -17,7 +17,7 @@
             box-shadow: 0 2px 8px rgba(0, 0, 0, 0.12);
         }
         .logo { font-size: 23px; font-weight: bold; }
-        .nav-links { display: flex; gap: 28px; }
+        .nav-links { display: flex; gap: 28px; flex-wrap: wrap; }
         nav a { color: white; text-decoration: none; font-size: 15px; }
         nav a:hover { color: #b7d7b0; }
 
@@ -43,32 +43,80 @@
             font-size: 12px; font-weight: bold; padding: 5px 10px; border-radius: 15px; margin-bottom: 10px;
         }
 
+        .status-banner {
+            display: none; padding: 14px 18px; border-radius: 8px; margin-bottom: 20px;
+            font-size: 14px; font-weight: bold; border: 1px solid transparent;
+        }
+        .status-banner.error {
+            display: block; background-color: #fdf0ed; color: #9c2b1d; border-color: #f0c5be;
+        }
+        .status-banner.info {
+            display: block; background-color: #edf5ef; color: #174c32; border-color: #c7decb;
+        }
+
         .filter-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 15px; }
         .form-group { display: flex; flex-direction: column; }
         label { font-size: 13px; font-weight: bold; color: #405147; margin-bottom: 7px; }
-        select, input[type="text"] {
-            padding: 11px; border: 1px solid #cbd5cb; border-radius: 6px; background-color: white; font-size: 14px; outline: none;
+        select, input[type="text"], input[type="number"] {
+            padding: 10px 11px; border: 1px solid #cbd5cb; border-radius: 6px; background-color: white; font-size: 14px; outline: none;
         }
-        select:focus, input[type="text"]:focus { border-color: #4f805e; box-shadow: 0 0 0 3px rgba(79, 128, 94, 0.12); }
+        select:focus, input[type="text"]:focus, input[type="number"]:focus {
+            border-color: #4f805e; box-shadow: 0 0 0 3px rgba(79, 128, 94, 0.12);
+        }
 
-        .button-row { display: flex; gap: 12px; margin-top: 25px; }
+        .meta-strip {
+            margin-top: 22px; background-color: #f7faf6; border: 1px solid #dce6da;
+            border-radius: 10px; padding: 16px 18px;
+        }
+        .meta-strip-title {
+            font-size: 12px; font-weight: bold; text-transform: uppercase;
+            letter-spacing: 0.7px; color: #174c32; margin-bottom: 10px;
+        }
+        .meta-grid {
+            display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; font-size: 13px; color: #405147;
+        }
+        .meta-item strong { color: #123524; }
+        .feature-chips {
+            display: flex; flex-wrap: wrap; gap: 7px; margin-top: 12px; padding-top: 12px;
+            border-top: 1px solid #e3ebe1; align-items: center;
+        }
+        .feature-chip {
+            background-color: #e5f0e3; color: #174c32; border: 1px solid #c9dec5;
+            padding: 3px 10px; border-radius: 12px; font-size: 12px; font-weight: bold;
+        }
+
+        .button-row { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 25px; align-items: center; }
         .primary-button {
             background-color: #1f5b3b; color: white; border: none; padding: 12px 24px;
             border-radius: 6px; font-size: 15px; font-weight: bold; cursor: pointer;
         }
         .primary-button:hover { background-color: #123524; }
         .primary-button:disabled { background-color: #aeb9af; cursor: not-allowed; }
+        .secondary-button {
+            background-color: #275940; color: white; border: none; padding: 10px 16px;
+            border-radius: 6px; font-size: 13.5px; font-weight: bold; cursor: pointer; white-space: nowrap;
+        }
+        .secondary-button:hover { background-color: #123524; }
         .clear-button {
             background-color: #edf2ec; color: #34463d; border: 1px solid #d6dfd4;
             padding: 12px 22px; border-radius: 6px; font-size: 15px; cursor: pointer;
         }
         .clear-button:hover { background-color: #e1e9df; }
 
-        /* Sliders */
-        .controls-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; margin-bottom: 25px; }
+        .controls-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; margin-bottom: 22px; }
+        .sens-config-grid {
+            display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px;
+            background-color: #f7faf6; border: 1px solid #dce6da; border-radius: 10px;
+            padding: 16px; margin-bottom: 14px; align-items: end;
+        }
+        .oat-range-grid {
+            display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px;
+            background-color: #f2f7f4; border: 1px solid #c5ddd0; border-radius: 10px;
+            padding: 14px 16px; margin-bottom: 22px; align-items: end;
+        }
         .slider-box {
             background-color: #f7faf6; border: 1px solid #dce6da; border-radius: 10px;
-            padding: 18px 20px; display: flex; flex-direction: column; justify-content: space-between; gap: 14px;
+            padding: 18px 20px; display: flex; flex-direction: column; justify-content: space-between; gap: 12px;
         }
         .slider-box.sensitivity-box { background-color: #f2f7f4; border-color: #b9d4c2; }
         .slider-header { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
@@ -84,14 +132,17 @@
         .slider-badge { background-color: #1f5b3b; color: white; padding: 4px 11px; border-radius: 15px; font-size: 12.5px; font-weight: bold; white-space: nowrap; }
         .sensitivity-delta {
             font-size: 12.5px; font-weight: bold; color: #174c32; background: #e1efe5;
-            padding: 6px 10px; border-radius: 6px; display: flex; justify-content: space-between; align-items: center;
+            padding: 7px 10px; border-radius: 6px; display: flex; justify-content: space-between; align-items: center; gap: 10px;
+        }
+        .range-warning {
+            font-size: 12px; color: #8a4b12; background-color: #fff5e6;
+            border: 1px solid #ead4aa; border-radius: 6px; padding: 8px 10px;
         }
         .reset-mini-btn {
             background: none; border: none; color: #1f5b3b; text-decoration: underline;
             font-size: 12px; font-weight: bold; cursor: pointer;
         }
 
-        /* Summary Overview */
         .summary-panel { background-color: #edf3ea; border: 1px solid #d7e3d4; }
         .metrics-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; }
         .metric-card { background-color: white; border: 1px solid #dce6da; border-radius: 10px; padding: 18px; }
@@ -100,14 +151,13 @@
             color: white; border: none; box-shadow: 0 4px 12px rgba(18, 53, 36, 0.15);
         }
         .metric-card.year-highlight .metric-label { color: #b9d7b5; }
-        .metric-card.year-highlight .metric-value { color: #ffffff; font-size: 26px; }
+        .metric-card.year-highlight .metric-value { color: #ffffff; font-size: 24px; }
         .metric-card.year-highlight .metric-sub { color: #dcebd8; }
 
         .metric-label { color: #68766d; font-size: 11.5px; font-weight: bold; text-transform: uppercase; letter-spacing: 0.6px; margin-bottom: 6px; }
         .metric-value { color: #103e2d; font-size: 20px; font-weight: bold; }
         .metric-sub { color: #758078; font-size: 12.5px; margin-top: 4px; }
 
-        /* Charts */
         .trajectory-box {
             background-color: #fafcfa; border: 1px solid #e1e8df; border-radius: 10px;
             padding: 22px; margin-bottom: 25px; height: 370px;
@@ -116,12 +166,21 @@
         .trajectory-box p { color: #6b7971; font-size: 13px; margin-bottom: 12px; }
         .trajectory-canvas-wrap { position: relative; height: 275px; width: 100%; }
 
-        .charts-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 25px; }
-        .chart-box { background-color: #fafcfa; border: 1px solid #e1e8df; border-radius: 10px; padding: 20px; height: 360px; position: relative; }
-        .chart-box h3 { color: #123524; font-size: 16px; margin-bottom: 12px; }
-        .canvas-wrapper { position: relative; height: 290px; width: 100%; }
+        .charts-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 25px; margin-bottom: 20px; }
+        .chart-box { background-color: #fafcfa; border: 1px solid #e1e8df; border-radius: 10px; padding: 20px; height: 390px; position: relative; }
+        .chart-box h3 { color: #123524; font-size: 16px; margin-bottom: 4px; }
+        .chart-box p { color: #6b7971; font-size: 12px; margin-bottom: 10px; }
+        .canvas-wrapper { position: relative; height: 285px; width: 100%; }
 
-        .results-header { display: flex; justify-content: space-between; align-items: center; gap: 20px; margin-bottom: 22px; }
+        .scenario-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; }
+        .scenario-card {
+            background-color: #f7faf6; border: 1px solid #dce6da; border-radius: 8px; padding: 12px 14px; font-size: 13px;
+        }
+        .scenario-card.warned { border-color: #d9822b; background-color: #fffaf2; }
+        .scenario-card strong { display: block; color: #123524; margin-bottom: 3px; }
+        .scenario-warn-text { color: #8a4b12; font-size: 11.5px; margin-top: 6px; font-weight: bold; }
+
+        .results-header { display: flex; justify-content: space-between; align-items: center; gap: 20px; margin-bottom: 22px; flex-wrap: wrap; }
         .results-count { background-color: #dcebd8; color: #174c32; padding: 7px 13px; border-radius: 20px; font-size: 13px; font-weight: bold; }
         .table-container { overflow-x: auto; }
         table { width: 100%; border-collapse: collapse; }
@@ -135,19 +194,20 @@
         .delta-down { color: #1f5b3b; font-weight: bold; }
 
         footer { background-color: #0d2b1c; color: #d7e4da; padding: 30px 8%; margin-top: 60px; }
-        .footer-content { max-width: 1150px; margin: auto; display: flex; justify-content: space-between; }
+        .footer-content { max-width: 1150px; margin: auto; display: flex; justify-content: space-between; gap: 20px; }
         footer strong { color: white; }
         footer p { font-size: 14px; }
 
         @media (max-width: 1050px) {
-            .filter-grid { grid-template-columns: repeat(2, 1fr); }
+            .filter-grid, .sens-config-grid, .oat-range-grid { grid-template-columns: repeat(2, 1fr); }
             .metrics-grid { grid-template-columns: repeat(2, 1fr); }
-            .charts-grid, .controls-grid { grid-template-columns: 1fr; }
+            .charts-grid, .controls-grid, .meta-grid { grid-template-columns: 1fr; }
         }
         @media (max-width: 650px) {
             nav { flex-direction: column; gap: 15px; }
-            .filter-grid, .metrics-grid { grid-template-columns: 1fr; }
+            .filter-grid, .sens-config-grid, .oat-range-grid, .metrics-grid { grid-template-columns: 1fr; }
             main { width: 92%; }
+            .footer-content { flex-direction: column; }
         }
     </style>
 </head>
@@ -166,34 +226,34 @@
             <a href="{{ url_for('prediction') }}">Prediction</a>
             <a href="{{ url_for('visualization') }}">Visualizations</a>
             <a href="{{ url_for('download') }}">Download</a>
-
         </div>
     </nav>
 
     <header class="page-header">
         <div class="header-content">
-            <div class="page-label">Predictive Modeling &amp; Forecasting</div>
-            <h1>Emissions &amp; Impact Prediction</h1>
+            <div class="page-label">Predictive Modeling &amp; Sensitivity Analysis</div>
+            <h1>Emissions &amp; Operational Prediction</h1>
             <p>
-                Train machine learning models on historical EPA records to evaluate accuracy and forecast
-                future annual emissions, operating metrics, or TRACI environmental impacts.
+                Train baseline and candidate models on EPA CAMPD records, evaluate chronological or split accuracy,
+                project future years, and inspect model-response sensitivity and scenarios.
             </p>
         </div>
     </header>
 
     <main>
-        <!-- STEP 1: CONFIGURATION -->
+        <div id="statusBanner" class="status-banner" role="alert"></div>
+
         <div class="panel">
             <div class="panel-header">
                 <span class="step">STEP 1</span>
                 <h2>Configure Prediction Target, Filters &amp; Horizon</h2>
-                <p>Select what variable to predict, filter the training dataset, and choose your target future forecast year.</p>
+                <p>Choose your prediction target, slice the dataset, and select validation holdout and forecast years.</p>
             </div>
 
             <div class="filter-grid">
                 <div class="form-group">
                     <label for="predictTarget">Prediction Target</label>
-                    <select id="predictTarget">
+                    <select id="predictTarget" onchange="syncSetupCharacteristics()">
                         <optgroup label="Direct Emissions">
                             <option value="co2_mass_short_tons" selected>CO₂ Mass (Short Tons)</option>
                             <option value="so2_mass_short_tons">SO₂ Mass (Short Tons)</option>
@@ -204,17 +264,12 @@
                             <option value="heat_input_mmbtu">Heat Input (MMBtu)</option>
                             <option value="sum_of_the_operating_time">Operating Time (Hours)</option>
                         </optgroup>
-                        <optgroup label="TRACI Environmental Impacts">
-                            <option value="traci_global_warming">Global Warming Potential (kg CO₂ eq)</option>
-                            <option value="traci_acidification">Acidification Potential (kg SO₂ eq)</option>
-                            <option value="traci_smog_formation">Smog Formation Potential (kg O₃ eq)</option>
-                        </optgroup>
                     </select>
                 </div>
 
                 <div class="form-group">
                     <label for="predictState">State</label>
-                    <select id="predictState">
+                    <select id="predictState" onchange="syncSetupCharacteristics()">
                         <option value="">All States</option>
                         <option value="KY">Kentucky</option>
                         <option value="TN">Tennessee</option>
@@ -230,7 +285,7 @@
 
                 <div class="form-group">
                     <label for="predictFuel">Primary Fuel Type</label>
-                    <select id="predictFuel">
+                    <select id="predictFuel" onchange="syncSetupCharacteristics()">
                         <option value="">All Fuel Types</option>
                         <option value="Coal">Coal</option>
                         <option value="Natural Gas">Natural Gas</option>
@@ -241,7 +296,7 @@
 
                 <div class="form-group">
                     <label for="predictTestYear">Validation Holdout Year</label>
-                    <select id="predictTestYear">
+                    <select id="predictTestYear" onchange="syncSetupCharacteristics()">
                         <option value="">Auto (Latest Known Year)</option>
                         <option value="2025">2025</option>
                         <option value="2024">2024</option>
@@ -251,7 +306,7 @@
 
                 <div class="form-group">
                     <label for="predictForecastYear">Forecast Future Year</label>
-                    <select id="predictForecastYear">
+                    <select id="predictForecastYear" onchange="syncSetupCharacteristics()">
                         <option value="">Auto (+3 Years Ahead)</option>
                         <option value="2026">2026</option>
                         <option value="2027">2027</option>
@@ -259,6 +314,18 @@
                         <option value="2029">2029</option>
                         <option value="2030">2030</option>
                     </select>
+                </div>
+            </div>
+
+            <div class="meta-strip">
+                <div class="meta-strip-title">Dataset Scope &amp; Model Characteristics</div>
+                <div class="meta-grid">
+                    <div class="meta-item"><strong>Target:</strong> <span id="charTargetText">CO₂ Mass (Short Tons)</span></div>
+                    <div class="meta-item"><strong>Subset Scope:</strong> <span id="charScopeText">All States • All Fuel Types</span></div>
+                    <div class="meta-item"><strong>Horizon &amp; Split:</strong> <span id="charHorizonText">Holdout: Auto • Forecast: 2028</span></div>
+                </div>
+                <div class="feature-chips" id="setupFeatureChips">
+                    <strong style="font-size: 12.5px; color: #123524;">Model Features:</strong>
                 </div>
             </div>
 
@@ -272,20 +339,21 @@
             </div>
         </div>
 
-        <!-- RESULTS CONTAINER -->
         <div id="predictionOutput" style="display: none;">
 
-            <!-- SUMMARY OVERVIEW WITH PREDICTED YEAR SHOWCASE -->
             <div class="panel summary-panel">
                 <div class="panel-header">
-                    <h2>Forecast &amp; Evaluation Overview</h2>
-                    <p id="featuresUsedText">Features used: —</p>
+                    <h2>Forecast, Features &amp; Evaluation Overview</h2>
+                    <p id="featuresUsedText"><strong>Model Characteristics:</strong> Baseline vs. candidate regression models evaluated on held-out data.</p>
+                </div>
+
+                <div class="feature-chips" id="resultFeatureChips" style="margin-top: 0; margin-bottom: 20px; padding-top: 0; border-top: none;">
+                    <strong style="font-size: 12.5px; color: #123524;">Active Features Used:</strong>
                 </div>
 
                 <div class="metrics-grid">
-                    <!-- YEAR PREDICTED SHOWCASE -->
                     <div class="metric-card year-highlight">
-                        <div class="metric-label">Future Year Predicted</div>
+                        <div class="metric-label">Forecast Window</div>
                         <div class="metric-value" id="predictedYearShowcase">—</div>
                         <div class="metric-sub" id="predictedYearSub">Projected from historical data</div>
                     </div>
@@ -310,82 +378,142 @@
                 </div>
             </div>
 
-            <!-- STEP 2: TRAJECTORY, CHARTS & SENSITIVITY SLIDER -->
             <div class="panel">
                 <div class="panel-header">
                     <span class="step">STEP 2</span>
-                    <h2>Future Trajectory &amp; Sensitivity Simulation</h2>
-                    <p>Explore multi-year historical vs. projected trends and adjust the operational sensitivity slider to simulate future scenarios.</p>
+                    <h2>Future Trajectory, Sensitivity &amp; Scenario Analysis</h2>
+                    <p id="sensitivityDisclaimer">Sensitivity and scenario outputs illustrate how the fitted statistical model responds to perturbed inputs; they do not by themselves prove a real-world causal effect.</p>
+                </div>
+
+                <div class="sens-config-grid">
+                    <div class="form-group">
+                        <label for="sensModelChoice">Model</label>
+                        <select id="sensModelChoice" onchange="fetchSensitivityAnalysis()">
+                            <option value="best" selected>Best Candidate (Auto)</option>
+                            <option value="rf">Candidate 2 (Random Forest)</option>
+                            <option value="ridge">Candidate 1 (Ridge Regression)</option>
+                        </select>
+                    </div>
+
+                    <div class="form-group">
+                        <label for="sensBaselineUnit">Baseline Facility / Unit</label>
+                        <select id="sensBaselineUnit" onchange="fetchSensitivityAnalysis()">
+                            <option value="">Dataset Median / Mode Profile</option>
+                        </select>
+                    </div>
+
+                    <div class="form-group">
+                        <label for="sensSweepVar">OAT Sweep Variable</label>
+                        <select id="sensSweepVar" onchange="fetchSensitivityAnalysis()">
+                            <option value="gross_load_mwh" selected>Gross Load (MWh)</option>
+                            <option value="heat_input_mmbtu">Heat Input (MMBtu)</option>
+                            <option value="sum_of_the_operating_time">Operating Time (Hours)</option>
+                            <option value="steam_load_1000_lb">Steam Load (1000 lb)</option>
+                        </select>
+                    </div>
+
+                    <div class="form-group">
+                        <label for="sensCustomFuel">Scenario Fuel Override</label>
+                        <div style="display: flex; gap: 8px;">
+                            <input type="text" id="sensCustomFuel" placeholder="e.g. Natural Gas" style="width: 100%;">
+                            <button type="button" class="secondary-button" onclick="fetchSensitivityAnalysis()">Apply</button>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="oat-range-grid">
+                    <div class="form-group">
+                        <label for="oatMinMult">Min Multiplier (e.g. 0.6 = -40%)</label>
+                        <input type="number" id="oatMinMult" min="0" max="5" step="0.1" value="0.6">
+                    </div>
+
+                    <div class="form-group">
+                        <label for="oatMaxMult">Max Multiplier (e.g. 1.4 = +40%)</label>
+                        <input type="number" id="oatMaxMult" min="0.1" max="10" step="0.1" value="1.4">
+                    </div>
+
+                    <div class="form-group">
+                        <label for="oatSteps">Step Count (3–50)</label>
+                        <input type="number" id="oatSteps" min="3" max="50" step="1" value="17">
+                    </div>
+
+                    <div class="form-group">
+                        <button type="button" class="secondary-button" style="width: 100%; padding: 11px 16px;" onclick="fetchSensitivityAnalysis()">
+                            Update Sweep Range
+                        </button>
+                    </div>
                 </div>
 
                 <div class="controls-grid">
-                    <!-- SAMPLE DISPLAY SLIDER -->
                     <div class="slider-box">
                         <div class="slider-header">
                             <div class="slider-info">
                                 <strong>Facility Table Display Range</strong>
-                                <span>Adjust how many facilities are displayed in charts and tables</span>
+                                <span>Adjust rows shown in forecast &amp; holdout tables</span>
                             </div>
                             <span class="slider-badge" id="sliderValueBadge">10 Records</span>
                         </div>
                         <div class="slider-input-wrap">
-                            <input type="range" id="sampleSlider" min="5" max="25" value="10" oninput="updateInteractiveViews()">
+                            <input type="range" id="sampleSlider" min="3" max="25" value="10" oninput="updateTableSliceOnly()">
                         </div>
                     </div>
 
-                    <!-- WHAT-IF SENSITIVITY SLIDER -->
                     <div class="slider-box sensitivity-box">
                         <div class="slider-header">
                             <div class="slider-info">
-                                <strong>Future Activity Sensitivity Slider</strong>
-                                <span>Simulate ±30% shift in future facility load &amp; heat input</span>
+                                <strong>OAT Multiplier Point Inspector</strong>
+                                <span>Moves active marker on OAT curve &amp; overlays what-if trajectory</span>
                             </div>
-                            <span class="slider-badge" id="sensitivityBadge">0% (Baseline Trend)</span>
+                            <span class="slider-badge" id="sensitivityBadge">0% (Baseline)</span>
                         </div>
                         <div class="slider-input-wrap">
-                            <input type="range" id="sensitivitySlider" min="-30" max="30" step="1" value="0" oninput="updateInteractiveViews()">
+                            <input type="range" id="sensitivitySlider" min="0" max="16" step="1" value="8" oninput="syncSelectedOatPoint()">
                         </div>
                         <div class="sensitivity-delta">
-                            <span id="sensitivityImpactText">Projected Target Year Total: —</span>
-                            <button type="button" class="reset-mini-btn" onclick="resetSensitivity()">Reset (0%)</button>
+                            <span id="sensitivityImpactText">OAT Point Prediction: —</span>
+                            <button type="button" class="reset-mini-btn" onclick="resetOatPoint()">Reset (0%)</button>
+                        </div>
+                        <div class="range-warning" id="sensitivityRangeWarning" style="display: none;">
+                            Selected input value falls outside the model's historical training range.
                         </div>
                     </div>
                 </div>
 
-                <!-- HISTORICAL + FUTURE TRAJECTORY CHART -->
                 <div class="trajectory-box" id="trajectoryBox">
                     <h3 id="trajectoryChartTitle">Historical Actuals vs. Future Projected Trajectory</h3>
-                    <p id="trajectoryChartSub">Aggregate annual total across filtered facilities trained on all known historical years.</p>
+                    <p id="trajectoryChartSub">Aggregate annual total across filtered facilities; dragging the OAT inspector overlays a scaled what-if trajectory.</p>
                     <div class="trajectory-canvas-wrap">
                         <canvas id="trajectoryChart"></canvas>
                     </div>
                 </div>
 
-                <!-- VALIDATION CHARTS -->
                 <div class="charts-grid">
                     <div class="chart-box">
-                        <h3>Model Validation Error (MAE vs. RMSE)</h3>
+                        <h3 id="oatChartTitle">One-Variable-at-a-Time (OAT) Sensitivity Curve</h3>
+                        <p id="oatChartSub">Input on x-axis vs. predicted target on y-axis; dashed lines show baseline input &amp; prediction, amber points flag out-of-training-range inputs.</p>
                         <div class="canvas-wrapper">
                             <canvas id="errorComparisonChart"></canvas>
                         </div>
                     </div>
 
                     <div class="chart-box">
-                        <h3 id="forecastChartTitle">Holdout Validation: Actual vs. Predicted</h3>
+                        <h3 id="forecastChartTitle">Scenario Prediction Comparison vs. Baseline</h3>
+                        <p id="forecastChartSub">Predicted target values across baseline and named operational scenarios (hover for % and absolute change vs. baseline).</p>
                         <div class="canvas-wrapper">
                             <canvas id="actualVsPredChart"></canvas>
                         </div>
                     </div>
                 </div>
+
+                <div class="scenario-cards" id="scenarioCardsContainer"></div>
             </div>
 
-            <!-- STEP 3: FUTURE FACILITY FORECASTS TABLE -->
             <div class="panel" id="futureForecastPanel">
                 <div class="results-header">
                     <div>
                         <span class="step">STEP 3</span>
                         <h2 id="futureTableTitle">Future Year Facility Forecasts</h2>
-                        <p>Projected target values for active facility units based on historical operational trends and sensitivity adjustment.</p>
+                        <p>Projected target values for active facility units based on historical trends.</p>
                     </div>
                     <div class="results-count" id="futureCountBadge">Target Year: —</div>
                 </div>
@@ -409,13 +537,12 @@
                 </div>
             </div>
 
-            <!-- STEP 4: MODEL EVALUATION METRICS TABLE -->
             <div class="panel">
                 <div class="results-header">
                     <div>
                         <span class="step">STEP 4</span>
                         <h2>Historical Validation Metrics</h2>
-                        <p>Baseline mean predictor compared against Ridge Regression and Random Forest on held-out test data.</p>
+                        <p>Baseline predictor compared against candidate regression models on held-out test data.</p>
                     </div>
                     <div class="results-count" id="targetBadgeLabel">Target: CO₂</div>
                 </div>
@@ -435,7 +562,6 @@
                 </div>
             </div>
 
-            <!-- STEP 5: VALIDATION SAMPLE PREDICTIONS TABLE -->
             <div class="panel">
                 <div class="results-header">
                     <div>
@@ -456,8 +582,8 @@
                                 <th>Year</th>
                                 <th id="tableActualHeader">Actual Value</th>
                                 <th>Baseline Pred.</th>
-                                <th>Ridge Pred.</th>
-                                <th>Random Forest Pred.</th>
+                                <th id="cand1Header">Candidate 1 Pred.</th>
+                                <th id="cand2Header">Candidate 2 Pred.</th>
                             </tr>
                         </thead>
                         <tbody id="samplePredictionsBody"></tbody>
@@ -479,11 +605,77 @@
     <script>
         let allSamples = [];
         let futureForecastData = null;
-        let currentTargetLabel = "";
+        let baselineUnitsList = [];
+        let sensitivityPayload = null;
+        let currentTargetCol = "co2_mass_short_tons";
+        let currentTargetLabel = "CO₂ Mass (Short Tons)";
+        let activeOatMultiplier = 1.0;
+        let activeOatPct = 0;
 
         let trajectoryChartInstance = null;
-        let errorChartInstance = null;
-        let forecastChartInstance = null;
+        let sensitivityChartInstance = null;
+        let scenarioChartInstance = null;
+
+        const DEFAULT_FEATURES = [
+            "gross_load_mwh",
+            "heat_input_mmbtu",
+            "sum_of_the_operating_time",
+            "steam_load_1000_lb",
+            "primary_fuel_type",
+            "unit_type",
+            "state"
+        ];
+
+        const baselineRefPlugin = {
+            id: "baselineRefPlugin",
+            afterDatasetsDraw(chart, _args, pluginOpts) {
+                if (!pluginOpts || !pluginOpts.enabled) return;
+                const { ctx, chartArea, scales } = chart;
+                if (!chartArea || !scales || !scales.x || !scales.y) return;
+
+                ctx.save();
+                ctx.setLineDash([5, 5]);
+                ctx.lineWidth = 1.5;
+
+                if (typeof pluginOpts.baselineY === "number" && !isNaN(pluginOpts.baselineY)) {
+                    const yPx = scales.y.getPixelForValue(pluginOpts.baselineY);
+                    if (yPx >= chartArea.top && yPx <= chartArea.bottom) {
+                        ctx.strokeStyle = "rgba(18, 53, 36, 0.55)";
+                        ctx.beginPath();
+                        ctx.moveTo(chartArea.left, yPx);
+                        ctx.lineTo(chartArea.right, yPx);
+                        ctx.stroke();
+                    }
+                }
+
+                if (typeof pluginOpts.baselineXIndex === "number" && pluginOpts.baselineXIndex >= 0) {
+                    const xPx = scales.x.getPixelForValue(pluginOpts.baselineXIndex);
+                    if (xPx >= chartArea.left && xPx <= chartArea.right) {
+                        ctx.strokeStyle = "rgba(31, 91, 59, 0.55)";
+                        ctx.beginPath();
+                        ctx.moveTo(xPx, chartArea.top);
+                        ctx.lineTo(xPx, chartArea.bottom);
+                        ctx.stroke();
+                    }
+                }
+
+                ctx.restore();
+            }
+        };
+
+        Chart.register(baselineRefPlugin);
+
+        function showStatusBanner(type, text) {
+            const banner = document.getElementById("statusBanner");
+            banner.className = `status-banner ${type}`;
+            banner.textContent = text;
+        }
+
+        function hideStatusBanner() {
+            const banner = document.getElementById("statusBanner");
+            banner.className = "status-banner";
+            banner.textContent = "";
+        }
 
         function fmtNum(val, decimals = 2) {
             if (val === null || val === undefined || val === "") return "—";
@@ -491,9 +683,67 @@
             return isNaN(num) ? val : num.toLocaleString(undefined, { maximumFractionDigits: decimals });
         }
 
-        function resetSensitivity() {
-            document.getElementById("sensitivitySlider").value = 0;
-            updateInteractiveViews();
+        function renderFeatureChips(containerId, labelPrefix, features) {
+            const container = document.getElementById(containerId);
+            const list = Array.isArray(features) && features.length > 0 ? features : DEFAULT_FEATURES;
+            container.innerHTML = `<strong style="font-size: 12.5px; color: #123524;">${labelPrefix}</strong>`;
+            list.forEach(feat => {
+                const chip = document.createElement("span");
+                chip.className = "feature-chip";
+                chip.textContent = feat;
+                container.appendChild(chip);
+            });
+        }
+
+        function populateSelectOptions(selectEl, values, defaultLabel) {
+            if (!Array.isArray(values) || values.length === 0) return;
+            const currentVal = selectEl.value;
+            selectEl.innerHTML = `<option value="">${defaultLabel}</option>`;
+            values.forEach(val => {
+                if (val !== null && val !== undefined && String(val).trim() !== "") {
+                    selectEl.add(new Option(String(val), String(val)));
+                }
+            });
+            if (currentVal && [...selectEl.options].some(o => o.value === currentVal)) {
+                selectEl.value = currentVal;
+            }
+        }
+
+        async function hydrateFilterOptionsFromApi() {
+            try {
+                const resp = await fetch("/api/meta/options");
+                if (!resp.ok) return;
+                const payload = await resp.json();
+                const meta = payload.data || payload;
+                populateSelectOptions(document.getElementById("predictState"), meta.states, "All States");
+                populateSelectOptions(document.getElementById("predictFuel"), meta.fuels, "All Fuel Types");
+            } catch (_) {
+                // Keep static fallback options if endpoint is unavailable
+            }
+        }
+
+        function syncSetupCharacteristics() {
+            const targetText = document.getElementById("predictTarget").selectedOptions[0].text;
+            const stateVal = document.getElementById("predictState").value;
+            const fuelVal = document.getElementById("predictFuel").value;
+            const testYearVal = document.getElementById("predictTestYear").value;
+            const forecastYearVal = document.getElementById("predictForecastYear").value;
+
+            document.getElementById("charTargetText").textContent = targetText;
+            document.getElementById("charScopeText").textContent =
+                `${stateVal || "All States"} • ${fuelVal || "All Fuel Types"}`;
+            document.getElementById("charHorizonText").textContent =
+                `Holdout: ${testYearVal || "Auto"} • Forecast: ${forecastYearVal || "Auto (+3 yrs)"}`;
+
+            renderFeatureChips("setupFeatureChips", "Model Features:", DEFAULT_FEATURES);
+        }
+
+        function populateBaselineUnitDropdown(units) {
+            const sel = document.getElementById("sensBaselineUnit");
+            sel.innerHTML = `<option value="">Dataset Median / Mode Profile</option>`;
+            (units || []).forEach(u => {
+                sel.add(new Option(u.label, u.key));
+            });
         }
 
         async function runPrediction() {
@@ -504,6 +754,7 @@
             const testYear = document.getElementById("predictTestYear").value;
             const forecastYear = document.getElementById("predictForecastYear").value;
 
+            hideStatusBanner();
             btn.disabled = true;
             btn.textContent = "Training & Forecasting...";
 
@@ -521,85 +772,107 @@
                     throw new Error(result.message || "Prediction pipeline failed.");
                 }
 
-                const data = result.data;
+                const data = result.data || {};
+                currentTargetCol = data.target || target;
                 currentTargetLabel = document.getElementById("predictTarget").selectedOptions[0].text;
                 allSamples = data.sample_predictions || [];
                 futureForecastData = data.future_forecast || null;
+                baselineUnitsList = data.baseline_units || [];
+                activeOatMultiplier = 1.0;
+                activeOatPct = 0;
 
-                // Year Showcase Card
+                populateBaselineUnitDropdown(baselineUnitsList);
+
                 if (futureForecastData && futureForecastData.target_forecast_year) {
                     const targetYr = futureForecastData.target_forecast_year;
                     const baseYr = futureForecastData.base_year;
                     document.getElementById("predictedYearShowcase").textContent = `${baseYr + 1} – ${targetYr}`;
                     document.getElementById("predictedYearSub").textContent =
-                        `Trained on historical data through ${baseYr} (${futureForecastData.model_used.split("(")[0].trim()})`;
+                        `Trained through ${baseYr} (${(futureForecastData.model_used || "Model").split("(")[0].trim()})`;
                     document.getElementById("futureCountBadge").textContent = `Forecast Year: ${targetYr}`;
                     document.getElementById("futureTableTitle").textContent = `Projected Facility Forecasts for ${targetYr}`;
                     document.getElementById("futureColHeader").textContent = `Projected ${targetYr} (${currentTargetLabel})`;
                 } else {
                     document.getElementById("predictedYearShowcase").textContent = testYear || "Latest Holdout";
-                    document.getElementById("predictedYearSub").textContent = data.split_method;
+                    document.getElementById("predictedYearSub").textContent = data.split_method || "Holdout split";
                 }
 
-                // Update UI Labels
                 document.getElementById("targetUnitLabel").textContent = currentTargetLabel;
                 document.getElementById("targetBadgeLabel").textContent = `Target: ${currentTargetLabel}`;
-                document.getElementById("forecastChartTitle").textContent = `Holdout Validation: Actual vs. Predicted (${currentTargetLabel})`;
                 document.getElementById("tableActualHeader").textContent = `Actual (${currentTargetLabel})`;
 
-                // Summary cards
-                document.getElementById("splitMethodValue").textContent = data.split_method;
+                document.getElementById("splitMethodValue").textContent = data.split_method || "—";
                 document.getElementById("recordCountsSub").textContent =
-                    `Train: ${data.train_records.toLocaleString()} • Test: ${data.test_records.toLocaleString()}`;
-                document.getElementById("featuresUsedText").textContent =
-                    `Features used: ${data.features_used.join(", ")}`;
+                    `Train: ${(data.train_records || 0).toLocaleString()} • Test: ${(data.test_records || 0).toLocaleString()}`;
+
+                const featuresList = Array.isArray(data.features_used) && data.features_used.length > 0
+                    ? data.features_used
+                    : DEFAULT_FEATURES;
+
+                renderFeatureChips("setupFeatureChips", "Model Features:", featuresList);
+                renderFeatureChips("resultFeatureChips", "Active Features Used:", featuresList);
+
+                const modelSummary = futureForecastData && futureForecastData.model_used
+                    ? futureForecastData.model_used
+                    : "Baseline + candidate regression models";
+                document.getElementById("featuresUsedText").innerHTML =
+                    `<strong>Model Characteristics:</strong> ${modelSummary} • Evaluated on historical holdout records with OAT sensitivity and scenario simulation.`;
 
                 const metrics = data.model_metrics || [];
-                let bestModel = metrics[0];
+                let bestModel = metrics.find(m => !/baseline/i.test(m.model || "")) || metrics[0] || null;
                 metrics.forEach(m => {
-                    if (m.r2_score > bestModel.r2_score) bestModel = m;
+                    if (!/baseline/i.test(m.model || "") && bestModel && Number(m.r2_score) > Number(bestModel.r2_score)) {
+                        bestModel = m;
+                    }
                 });
+
+                const candidateModels = metrics.filter(m => !/baseline/i.test(m.model || ""));
+                document.getElementById("cand1Header").textContent =
+                    candidateModels[0] ? `${candidateModels[0].model} Pred.` : "Candidate 1 Pred.";
+                document.getElementById("cand2Header").textContent =
+                    candidateModels[1] ? `${candidateModels[1].model} Pred.` : "Candidate 2 Pred.";
 
                 if (bestModel) {
                     document.getElementById("bestModelName").textContent = bestModel.model;
                     document.getElementById("bestModelR2").textContent = `R² Score: ${bestModel.r2_score}`;
-                    document.getElementById("bestModelRmse").textContent = fmtNum(bestModel.rmse_short_tons);
+                    document.getElementById("bestModelRmse").textContent = fmtNum(bestModel.rmse ?? bestModel.rmse_short_tons);
                 }
-
-                renderErrorChart(metrics, currentTargetLabel);
 
                 const slider = document.getElementById("sampleSlider");
                 const maxRecords = Math.max(
                     allSamples.length,
-                    futureForecastData ? futureForecastData.facility_forecasts.length : 0,
+                    futureForecastData && futureForecastData.facility_forecasts ? futureForecastData.facility_forecasts.length : 0,
                     1
                 );
                 slider.min = Math.min(3, maxRecords);
                 slider.max = maxRecords;
                 slider.value = Math.min(10, maxRecords);
 
-                document.getElementById("sensitivitySlider").value = 0;
-
-                // Populate metrics table
                 const metricsBody = document.getElementById("metricsTableBody");
                 metricsBody.innerHTML = "";
-                metrics.forEach(m => {
-                    const isBest = bestModel && m.model === bestModel.model;
-                    metricsBody.innerHTML += `
-                        <tr>
-                            <td><span class="model-badge">${m.model}</span>${isBest ? '<span class="best-badge">BEST FIT</span>' : ''}</td>
-                            <td>${fmtNum(m.mae_short_tons)}</td>
-                            <td>${fmtNum(m.rmse_short_tons)}</td>
-                            <td><strong>${m.r2_score}</strong></td>
-                        </tr>
-                    `;
-                });
+                if (metrics.length === 0) {
+                    metricsBody.innerHTML = `<tr><td colspan="4">No validation metrics returned.</td></tr>`;
+                } else {
+                    metrics.forEach(m => {
+                        const isBest = bestModel && m.model === bestModel.model;
+                        metricsBody.innerHTML += `
+                            <tr>
+                                <td><span class="model-badge">${m.model}</span>${isBest ? '<span class="best-badge">BEST CANDIDATE</span>' : ''}</td>
+                                <td>${fmtNum(m.mae ?? m.mae_short_tons)}</td>
+                                <td>${fmtNum(m.rmse ?? m.rmse_short_tons)}</td>
+                                <td><strong>${m.r2_score}</strong></td>
+                            </tr>
+                        `;
+                    });
+                }
 
                 document.getElementById("predictionOutput").style.display = "block";
-                updateInteractiveViews();
+                showStatusBanner("info", `Prediction complete for ${currentTargetLabel} (Train: ${(data.train_records || 0).toLocaleString()}, Test: ${(data.test_records || 0).toLocaleString()}).`);
 
+                renderTrajectoryAndTables();
+                await fetchSensitivityAnalysis();
             } catch (error) {
-                alert("Error running prediction: " + error.message);
+                showStatusBanner("error", `Error running prediction: ${error.message}`);
                 console.error("Prediction error:", error);
             } finally {
                 btn.disabled = false;
@@ -607,39 +880,117 @@
             }
         }
 
-        function updateInteractiveViews() {
-            const count = parseInt(document.getElementById("sampleSlider").value, 10);
-            const sensitivityPct = parseInt(document.getElementById("sensitivitySlider").value, 10);
-            const multiplier = 1 + (sensitivityPct / 100);
+        async function fetchSensitivityAnalysis() {
+            const filters = {};
+            const state = document.getElementById("predictState").value;
+            const fuel = document.getElementById("predictFuel").value;
+            if (state) filters.state = state;
+            if (fuel) filters.fuel = fuel;
 
+            const modelChoice = document.getElementById("sensModelChoice").value;
+            const sweepVar = document.getElementById("sensSweepVar").value;
+            const customFuel = (document.getElementById("sensCustomFuel").value || "").trim() || null;
+            const unitKey = document.getElementById("sensBaselineUnit").value;
+            const selectedUnit = baselineUnitsList.find(u => u.key === unitKey) || null;
+
+            const minMult = parseFloat(document.getElementById("oatMinMult").value);
+            const maxMult = parseFloat(document.getElementById("oatMaxMult").value);
+            const stepsVal = parseInt(document.getElementById("oatSteps").value, 10);
+
+            try {
+                const resp = await fetch("/api/predict/sensitivity", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({
+                        target: currentTargetCol,
+                        filters,
+                        model_choice: modelChoice,
+                        baseline_inputs: selectedUnit,
+                        sweep_variable: sweepVar,
+                        min_multiplier: Number.isFinite(minMult) ? minMult : 0.6,
+                        max_multiplier: Number.isFinite(maxMult) ? maxMult : 1.4,
+                        steps: Number.isFinite(stepsVal) ? Math.max(3, Math.min(50, stepsVal)) : 17,
+                        custom_fuel: customFuel,
+                    }),
+                });
+                const resJson = await resp.json();
+                if (!resp.ok || resJson.status !== "success") {
+                    throw new Error(resJson.message || "Sensitivity analysis failed.");
+                }
+
+                sensitivityPayload = resJson.data;
+                if (sensitivityPayload.interpretation_note) {
+                    document.getElementById("sensitivityDisclaimer").textContent = sensitivityPayload.interpretation_note;
+                }
+
+                const curve = sensitivityPayload.oat_curve || [];
+                const sensSlider = document.getElementById("sensitivitySlider");
+                sensSlider.min = 0;
+                sensSlider.max = Math.max(0, curve.length - 1);
+                const zeroIdx = curve.findIndex(pt => Math.abs(Number(pt.multiplier_pct)) < 0.01);
+                sensSlider.value = zeroIdx >= 0 ? zeroIdx : Math.floor(curve.length / 2);
+
+                renderSensitivityCurve(sensitivityPayload, parseInt(sensSlider.value, 10) || 0);
+                syncSelectedOatPoint();
+                renderScenarioChart(sensitivityPayload.scenarios || []);
+                renderScenarioCards(sensitivityPayload.scenarios || []);
+            } catch (err) {
+                showStatusBanner("error", `Sensitivity error: ${err.message}`);
+            }
+        }
+
+        function resetOatPoint() {
+            const curve = (sensitivityPayload && sensitivityPayload.oat_curve) || [];
+            const zeroIdx = curve.findIndex(pt => Math.abs(Number(pt.multiplier_pct)) < 0.01);
+            document.getElementById("sensitivitySlider").value = zeroIdx >= 0 ? zeroIdx : 0;
+            syncSelectedOatPoint();
+        }
+
+        function syncSelectedOatPoint() {
+            if (!sensitivityPayload || !Array.isArray(sensitivityPayload.oat_curve) || sensitivityPayload.oat_curve.length === 0) {
+                return;
+            }
+            const idx = parseInt(document.getElementById("sensitivitySlider").value, 10) || 0;
+            const pt = sensitivityPayload.oat_curve[idx] || sensitivityPayload.oat_curve[0];
+            const pct = Number(pt.multiplier_pct || 0);
+            const sign = pct > 0 ? "+" : "";
+
+            activeOatPct = pct;
+            activeOatMultiplier = pt.multiplier !== undefined ? Number(pt.multiplier) : (1 + (pct / 100));
+
+            document.getElementById("sensitivityBadge").textContent =
+                Math.abs(pct) < 0.01 ? "0% (Baseline)" : `${sign}${pct}% (${fmtNum(pt.input_value)})`;
+            document.getElementById("sensitivityImpactText").textContent =
+                `Pred: ${fmtNum(pt.predicted_value)} (${pct >= 0 ? "+" : ""}${fmtNum(pt.absolute_change)}, ${pt.percentage_change >= 0 ? "+" : ""}${fmtNum(pt.percentage_change)}%)`;
+            document.getElementById("sensitivityRangeWarning").style.display =
+                pt.out_of_training_range ? "block" : "none";
+
+            updateSensitivityCurveMarker(idx);
+            if (futureForecastData) {
+                renderTrajectoryChart(futureForecastData, activeOatMultiplier, activeOatPct);
+            }
+        }
+
+        function updateTableSliceOnly() {
+            renderTrajectoryAndTables();
+        }
+
+        function renderTrajectoryAndTables() {
+            const count = parseInt(document.getElementById("sampleSlider").value, 10);
             document.getElementById("sliderValueBadge").textContent = `${count} Records`;
 
-            const sign = sensitivityPct > 0 ? "+" : "";
-            document.getElementById("sensitivityBadge").textContent =
-                sensitivityPct === 0 ? "0% (Baseline Trend)" : `${sign}${sensitivityPct}% Activity`;
-
-            // 1. Update Future Trajectory Chart & Future Facility Forecasts
-            if (futureForecastData && futureForecastData.projected_series.length > 0) {
+            if (futureForecastData && Array.isArray(futureForecastData.projected_series) && futureForecastData.projected_series.length > 0) {
                 document.getElementById("trajectoryBox").style.display = "block";
                 document.getElementById("futureForecastPanel").style.display = "block";
-
-                const finalProj = futureForecastData.projected_series[futureForecastData.projected_series.length - 1];
-                const adjustedFinalTotal = finalProj.total_value * multiplier;
-                document.getElementById("sensitivityImpactText").textContent =
-                    `Projected ${finalProj.year} Aggregate Total: ${fmtNum(adjustedFinalTotal)}`;
-
-                renderTrajectoryChart(futureForecastData, multiplier, sensitivityPct);
-                renderFutureFacilityTable(futureForecastData.facility_forecasts.slice(0, count), multiplier);
+                renderTrajectoryChart(futureForecastData, activeOatMultiplier, activeOatPct);
+                renderFutureFacilityTable((futureForecastData.facility_forecasts || []).slice(0, count));
             } else {
                 document.getElementById("trajectoryBox").style.display = "none";
                 document.getElementById("futureForecastPanel").style.display = "none";
             }
 
-            // 2. Update Holdout Validation Chart & Sample Table
             const subset = allSamples.slice(0, count);
             document.getElementById("sampleCountBadge").textContent = `Showing ${subset.length} of ${allSamples.length} test samples`;
-
-            renderForecastChart(subset);
 
             const sampleBody = document.getElementById("samplePredictionsBody");
             sampleBody.innerHTML = "";
@@ -666,7 +1017,7 @@
             });
         }
 
-        function renderTrajectoryChart(forecastData, multiplier, sensitivityPct) {
+        function renderTrajectoryChart(forecastData, multiplier = 1.0, sensitivityPct = 0) {
             const ctx = document.getElementById("trajectoryChart").getContext("2d");
             if (trajectoryChartInstance) trajectoryChartInstance.destroy();
 
@@ -683,44 +1034,58 @@
                 ...proj.map(() => null)
             ];
 
-            // Connect the last historical point seamlessly to the first future point
             const projValues = hist.map((_, idx) =>
                 idx === hist.length - 1 ? hist[hist.length - 1].total_value : null
-            ).concat(proj.map(p => p.total_value * multiplier));
+            ).concat(proj.map(p => p.total_value));
 
-            const sensLabel = sensitivityPct !== 0
-                ? `Projected Forecast (${sensitivityPct > 0 ? "+" : ""}${sensitivityPct}% Sensitivity)`
-                : "Projected Future Forecast";
+            const datasets = [
+                {
+                    label: "Historical Actuals",
+                    data: histValues,
+                    borderColor: "#123524",
+                    backgroundColor: "rgba(18, 53, 36, 0.12)",
+                    borderWidth: 3,
+                    pointRadius: 5,
+                    fill: true,
+                    tension: 0.25
+                },
+                {
+                    label: "Baseline Future Forecast",
+                    data: projValues,
+                    borderColor: "#2e8b57",
+                    backgroundColor: "rgba(46, 139, 87, 0.12)",
+                    borderWidth: 3,
+                    borderDash: [6, 6],
+                    pointRadius: 6,
+                    pointBackgroundColor: "#2e8b57",
+                    fill: true,
+                    tension: 0.25
+                }
+            ];
+
+            if (Math.abs(sensitivityPct) > 0.01) {
+                const lastHistVal = hist.length > 0 ? hist[hist.length - 1].total_value : null;
+                const whatIfValues = hist.map((_, idx) =>
+                    idx === hist.length - 1 ? lastHistVal : null
+                ).concat(proj.map(p => Number(p.total_value) * multiplier));
+
+                datasets.push({
+                    label: `OAT What-If (${sensitivityPct > 0 ? "+" : ""}${sensitivityPct}% Multiplier)`,
+                    data: whatIfValues,
+                    borderColor: "#b43c2f",
+                    backgroundColor: "rgba(180, 60, 47, 0.08)",
+                    borderWidth: 3,
+                    borderDash: [2, 4],
+                    pointRadius: 6,
+                    pointBackgroundColor: "#b43c2f",
+                    fill: false,
+                    tension: 0.25
+                });
+            }
 
             trajectoryChartInstance = new Chart(ctx, {
                 type: "line",
-                data: {
-                    labels: labels,
-                    datasets: [
-                        {
-                            label: "Historical Actuals",
-                            data: histValues,
-                            borderColor: "#123524",
-                            backgroundColor: "rgba(18, 53, 36, 0.12)",
-                            borderWidth: 3,
-                            pointRadius: 5,
-                            fill: true,
-                            tension: 0.25
-                        },
-                        {
-                            label: sensLabel,
-                            data: projValues,
-                            borderColor: "#2e8b57",
-                            backgroundColor: "rgba(46, 139, 87, 0.12)",
-                            borderWidth: 3,
-                            borderDash: [6, 6],
-                            pointRadius: 6,
-                            pointBackgroundColor: "#2e8b57",
-                            fill: true,
-                            tension: 0.25
-                        }
-                    ]
-                },
+                data: { labels, datasets },
                 options: {
                     responsive: true,
                     maintainAspectRatio: false,
@@ -735,7 +1100,151 @@
             });
         }
 
-        function renderFutureFacilityTable(rows, multiplier) {
+        function getSensitivityPointStyles(curve, activeIdx, baselineIdx) {
+            return {
+                colors: curve.map((pt, i) => {
+                    if (i === activeIdx) return "#b43c2f";
+                    if (i === baselineIdx) return "#123524";
+                    if (pt.out_of_training_range) return "#d9822b";
+                    return "#1f5b3b";
+                }),
+                radii: curve.map((_, i) => (i === activeIdx ? 8 : (i === baselineIdx ? 6.5 : 4.5))),
+            };
+        }
+
+        function updateSensitivityCurveMarker(activeIdx) {
+            if (!sensitivityChartInstance || !sensitivityPayload || !Array.isArray(sensitivityPayload.oat_curve)) return;
+            const curve = sensitivityPayload.oat_curve;
+            const baselineIdx = curve.findIndex(pt => Math.abs(Number(pt.multiplier_pct)) < 0.01);
+            const styles = getSensitivityPointStyles(curve, activeIdx, baselineIdx);
+            const ds = sensitivityChartInstance.data.datasets[0];
+            ds.pointBackgroundColor = styles.colors;
+            ds.pointRadius = styles.radii;
+            sensitivityChartInstance.update("none");
+        }
+
+        function renderSensitivityCurve(sensData, activeIdx) {
+            const ctx = document.getElementById("errorComparisonChart").getContext("2d");
+            if (sensitivityChartInstance) sensitivityChartInstance.destroy();
+
+            const curve = sensData.oat_curve || [];
+            const labels = curve.map(pt => fmtNum(pt.input_value, 1));
+            const values = curve.map(pt => pt.predicted_value);
+            const baselineIdx = curve.findIndex(pt => Math.abs(Number(pt.multiplier_pct)) < 0.01);
+            const styles = getSensitivityPointStyles(curve, activeIdx, baselineIdx);
+
+            document.getElementById("oatChartTitle").textContent =
+                `OAT Sensitivity: ${sensData.sweep_variable} (Baseline: ${fmtNum(sensData.baseline_variable_value)} → ${fmtNum(sensData.baseline_prediction)})`;
+
+            sensitivityChartInstance = new Chart(ctx, {
+                type: "line",
+                data: {
+                    labels,
+                    datasets: [{
+                        label: `Predicted ${currentTargetLabel} (${sensData.model_used})`,
+                        data: values,
+                        borderColor: "#1f5b3b",
+                        backgroundColor: "rgba(31, 91, 59, 0.1)",
+                        borderWidth: 2.5,
+                        pointRadius: styles.radii,
+                        pointBackgroundColor: styles.colors,
+                        tension: 0.2
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: {
+                        legend: { position: "top" },
+                        baselineRefPlugin: {
+                            enabled: true,
+                            baselineY: Number(sensData.baseline_prediction),
+                            baselineXIndex: baselineIdx >= 0 ? baselineIdx : null,
+                        },
+                        tooltip: {
+                            callbacks: {
+                                afterLabel: (item) => {
+                                    const pt = curve[item.dataIndex];
+                                    const rngFlag = pt.out_of_training_range ? " [Outside Training Range]" : " [In Training Range]";
+                                    return `Shift: ${pt.multiplier_pct >= 0 ? "+" : ""}${pt.multiplier_pct}% | Δ: ${pt.absolute_change >= 0 ? "+" : ""}${fmtNum(pt.absolute_change)} (${pt.percentage_change >= 0 ? "+" : ""}${pt.percentage_change}%)${rngFlag}`;
+                                }
+                            }
+                        }
+                    },
+                    scales: {
+                        x: { title: { display: true, text: `${sensData.sweep_variable} (Training Range: ${fmtNum(sensData.training_range?.min, 1)} – ${fmtNum(sensData.training_range?.max, 1)})` } },
+                        y: { beginAtZero: true, title: { display: true, text: currentTargetLabel } }
+                    }
+                }
+            });
+        }
+
+        function renderScenarioChart(scenarios) {
+            const ctx = document.getElementById("actualVsPredChart").getContext("2d");
+            if (scenarioChartInstance) scenarioChartInstance.destroy();
+
+            const labels = scenarios.map(sc => sc.scenario);
+            const predValues = scenarios.map(sc => sc.predicted_value);
+            const colors = scenarios.map((sc, i) => {
+                if (i === 0) return "#123524";
+                if (Array.isArray(sc.out_of_range_warnings) && sc.out_of_range_warnings.length > 0) return "#d9822b";
+                if (sc.percentage_change > 0) return "#b43c2f";
+                if (sc.percentage_change < 0) return "#1f5b3b";
+                return "#2e8b57";
+            });
+
+            scenarioChartInstance = new Chart(ctx, {
+                type: "bar",
+                data: {
+                    labels,
+                    datasets: [{
+                        label: `Predicted ${currentTargetLabel}`,
+                        data: predValues,
+                        backgroundColor: colors,
+                        borderRadius: 5
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: {
+                        legend: { position: "top" },
+                        tooltip: {
+                            callbacks: {
+                                afterLabel: (item) => {
+                                    const sc = scenarios[item.dataIndex];
+                                    const warn = (sc.out_of_range_warnings && sc.out_of_range_warnings.length > 0)
+                                        ? " | Out-of-Range Warning"
+                                        : "";
+                                    return `Change vs. Baseline: ${sc.percentage_change >= 0 ? "+" : ""}${sc.percentage_change}% (Δ ${sc.absolute_change >= 0 ? "+" : ""}${fmtNum(sc.absolute_change)})${warn}`;
+                                }
+                            }
+                        }
+                    },
+                    scales: {
+                        y: { beginAtZero: true, title: { display: true, text: currentTargetLabel } }
+                    }
+                }
+            });
+        }
+
+        function renderScenarioCards(scenarios) {
+            const container = document.getElementById("scenarioCardsContainer");
+            container.innerHTML = "";
+            (scenarios || []).forEach(sc => {
+                const hasWarn = Array.isArray(sc.out_of_range_warnings) && sc.out_of_range_warnings.length > 0;
+                container.innerHTML += `
+                    <div class="scenario-card ${hasWarn ? "warned" : ""}">
+                        <strong>${sc.scenario}</strong>
+                        <div>Pred: <strong>${fmtNum(sc.predicted_value)}</strong> (${sc.percentage_change >= 0 ? "+" : ""}${sc.percentage_change}%)</div>
+                        <div style="color: #68766d; font-size: 11.5px; margin-top: 2px;">${sc.description}</div>
+                        ${hasWarn ? `<div class="scenario-warn-text">⚠ ${sc.out_of_range_warnings.join("; ")}</div>` : ""}
+                    </div>
+                `;
+            });
+        }
+
+        function renderFutureFacilityTable(rows) {
             const tbody = document.getElementById("futureForecastBody");
             tbody.innerHTML = "";
 
@@ -745,9 +1254,11 @@
             }
 
             rows.forEach(r => {
-                const adjPred = r.predicted_value * multiplier;
-                const lastVal = r.last_actual_value;
-                const pctDiff = lastVal > 0 ? ((adjPred - lastVal) / lastVal) * 100 : 0;
+                const predVal = Number(r.predicted_value || 0);
+                const lastVal = Number(r.last_actual_value || 0);
+                const pctDiff = r.projected_change_pct !== undefined
+                    ? Number(r.projected_change_pct)
+                    : (lastVal > 0 ? ((predVal - lastVal) / lastVal) * 100 : 0);
                 const pctClass = pctDiff > 0.5 ? "delta-up" : (pctDiff < -0.5 ? "delta-down" : "");
                 const pctStr = `${pctDiff >= 0 ? "+" : ""}${pctDiff.toFixed(1)}%`;
 
@@ -759,80 +1270,32 @@
                         <td>${r.state ?? "—"}</td>
                         <td>${r.primary_fuel_type ?? "—"}</td>
                         <td>${fmtNum(lastVal)}</td>
-                        <td><strong>${fmtNum(adjPred)}</strong></td>
+                        <td><strong>${fmtNum(predVal)}</strong></td>
                         <td class="${pctClass}">${pctStr}</td>
                     </tr>
                 `;
             });
         }
 
-        function renderErrorChart(metrics, label) {
-            const ctx = document.getElementById("errorComparisonChart").getContext("2d");
-            if (errorChartInstance) errorChartInstance.destroy();
-
-            errorChartInstance = new Chart(ctx, {
-                type: "bar",
-                data: {
-                    labels: metrics.map(m => m.model.split("(")[0].trim()),
-                    datasets: [
-                        { label: "MAE", data: metrics.map(m => m.mae_short_tons), backgroundColor: "#7ba77a", borderRadius: 5 },
-                        { label: "RMSE", data: metrics.map(m => m.rmse_short_tons), backgroundColor: "#123524", borderRadius: 5 }
-                    ]
-                },
-                options: {
-                    responsive: true, maintainAspectRatio: false,
-                    plugins: { legend: { position: "top" } },
-                    scales: { y: { beginAtZero: true, title: { display: true, text: `Error Units (${label})` } } }
-                }
-            });
-        }
-
-        function renderForecastChart(samples) {
-            const ctx = document.getElementById("actualVsPredChart").getContext("2d");
-            if (forecastChartInstance) forecastChartInstance.destroy();
-
-            forecastChartInstance = new Chart(ctx, {
-                type: "bar",
-                data: {
-                    labels: samples.map(s => `${(s.facility_name || '').substring(0, 12)} (${s.unit_id || ''})`),
-                    datasets: [
-                        {
-                            label: "Actual",
-                            data: samples.map(s => s.actual_target !== undefined ? s.actual_target : s.actual_co2),
-                            backgroundColor: "#123524",
-                            borderRadius: 4
-                        },
-                        {
-                            label: "Ridge",
-                            data: samples.map(s => s.candidate_1_pred),
-                            backgroundColor: "#8fbc8f",
-                            borderRadius: 4
-                        },
-                        {
-                            label: "Random Forest",
-                            data: samples.map(s => s.candidate_2_pred),
-                            backgroundColor: "#2f7a53",
-                            borderRadius: 4
-                        }
-                    ]
-                },
-                options: {
-                    responsive: true, maintainAspectRatio: false,
-                    plugins: { legend: { position: "top" } },
-                    scales: { y: { beginAtZero: true, title: { display: true, text: "Value" } } }
-                }
-            });
-        }
-
         function resetPrediction() {
+            hideStatusBanner();
             document.getElementById("predictTarget").value = "co2_mass_short_tons";
             document.getElementById("predictState").value = "";
             document.getElementById("predictFuel").value = "";
             document.getElementById("predictTestYear").value = "";
             document.getElementById("predictForecastYear").value = "2028";
-            document.getElementById("sensitivitySlider").value = 0;
+            document.getElementById("sensCustomFuel").value = "";
+            document.getElementById("oatMinMult").value = "0.6";
+            document.getElementById("oatMaxMult").value = "1.4";
+            document.getElementById("oatSteps").value = "17";
+            activeOatMultiplier = 1.0;
+            activeOatPct = 0;
             document.getElementById("predictionOutput").style.display = "none";
+            syncSetupCharacteristics();
         }
+
+        syncSetupCharacteristics();
+        hydrateFilterOptionsFromApi();
     </script>
 </body>
 </html>

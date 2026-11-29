@@ -14,10 +14,14 @@
             padding: 0;
         }
 
+        html {
+            scroll-behavior: smooth;
+        }
+
         body {
             font-family: Arial, Helvetica, sans-serif;
-            background-color: #f4f7f3;
-            color: #18352a;
+            background-color: #f6f8f5;
+            color: #263238;
             line-height: 1.6;
         }
 
@@ -26,33 +30,34 @@
         ========================= */
 
         nav {
-            background-color: #0c3b2b;
+            background-color: #123524;
             color: white;
-            padding: 16px 8%;
+            padding: 18px 8%;
             display: flex;
             justify-content: space-between;
             align-items: center;
+            box-shadow: 0 2px 8px rgba(0, 0, 0, 0.12);
         }
 
         .logo {
-            font-size: 26px;
+            font-size: 23px;
             font-weight: bold;
         }
 
         .nav-links {
             display: flex;
-            gap: 30px;
+            gap: 28px;
             align-items: center;
         }
 
         .nav-links a {
             color: white;
             text-decoration: none;
-            font-weight: 600;
+            font-size: 15px;
         }
 
         .nav-links a:hover {
-            text-decoration: underline;
+            color: #b7d7b0;
         }
 
         /* =========================
@@ -60,32 +65,34 @@
         ========================= */
 
         .page-header {
-            background: linear-gradient(90deg, #103e2d, #245f45);
+            background: linear-gradient(110deg, #123524, #275940);
             color: white;
             padding: 60px 8%;
         }
 
         .header-content {
-            max-width: 1300px;
+            max-width: 1150px;
             margin: auto;
         }
 
         .page-label {
+            color: #b9d7b5;
             text-transform: uppercase;
-            letter-spacing: 2px;
-            font-size: 14px;
+            letter-spacing: 1.5px;
+            font-size: 13px;
             font-weight: bold;
-            color: #b9d8bd;
-            margin-bottom: 12px;
+            margin-bottom: 10px;
         }
 
         .page-header h1 {
-            font-size: 46px;
-            margin-bottom: 8px;
+            font-size: 42px;
+            margin-bottom: 10px;
         }
 
         .facility-subtitle {
-            font-size: 18px;
+            max-width: 720px;
+            color: #e1eee0;
+            font-size: 16px;
         }
 
         /* =========================
@@ -93,20 +100,22 @@
         ========================= */
 
         main {
-            width: 85%;
-            max-width: 1300px;
-            margin: 40px auto;
+            width: 86%;
+            max-width: 1150px;
+            margin: 45px auto;
         }
 
         .back-link {
             display: inline-block;
-            color: #145c3b;
+            color: #1f5b3b;
             text-decoration: none;
             font-weight: bold;
-            margin-bottom: 25px;
+            font-size: 14px;
+            margin-bottom: 22px;
         }
 
         .back-link:hover {
+            color: #123524;
             text-decoration: underline;
         }
 
@@ -116,40 +125,54 @@
 
         .panel {
             background-color: white;
-            border: 1px solid #dce5dc;
-            border-radius: 14px;
+            border: 1px solid #e1e8df;
+            border-radius: 12px;
             padding: 30px;
             margin-bottom: 25px;
-            box-shadow: 0 4px 14px rgba(0, 0, 0, 0.04);
+            box-shadow: 0 3px 12px rgba(18, 53, 36, 0.06);
         }
 
         .panel-header {
-            border-bottom: 1px solid #e1e7e1;
-            padding-bottom: 18px;
-            margin-bottom: 25px;
+            border-bottom: 1px solid #e5ebe4;
+            padding-bottom: 16px;
+            margin-bottom: 24px;
         }
 
         .panel-header h2 {
-            font-size: 24px;
-            color: #103e2d;
+            font-size: 23px;
+            color: #123524;
             margin-bottom: 5px;
         }
 
         .panel-header p {
-            color: #68766d;
+            color: #6b7971;
+            font-size: 14px;
         }
 
         .overview-panel {
             display: flex;
             justify-content: space-between;
             align-items: center;
+            gap: 20px;
+        }
+
+        .overview-panel h2 {
+            font-size: 23px;
+            color: #123524;
+            margin-bottom: 5px;
+        }
+
+        .overview-panel p {
+            color: #6b7971;
+            font-size: 14px;
         }
 
         .source-badge {
             background-color: #dcebd8;
-            color: #145c3b;
-            padding: 10px 18px;
-            border-radius: 30px;
+            color: #174c32;
+            padding: 8px 16px;
+            border-radius: 20px;
+            font-size: 13px;
             font-weight: bold;
             white-space: nowrap;
         }
@@ -161,7 +184,7 @@
         .info-grid {
             display: grid;
             grid-template-columns: repeat(3, 1fr);
-            gap: 30px;
+            gap: 24px;
         }
 
         .info-item {
@@ -171,7 +194,7 @@
         .info-label {
             display: block;
             text-transform: uppercase;
-            letter-spacing: 1px;
+            letter-spacing: 0.8px;
             color: #748077;
             font-size: 12px;
             font-weight: bold;
@@ -181,7 +204,7 @@
         .info-value {
             font-size: 17px;
             font-weight: bold;
-            color: #18352a;
+            color: #123524;
             overflow-wrap: anywhere;
         }
 
@@ -198,27 +221,29 @@
         .metric-card {
             background-color: #f7faf6;
             border: 1px solid #e0e8df;
-            border-radius: 12px;
-            padding: 25px;
+            border-radius: 10px;
+            padding: 22px;
         }
 
         .metric-label {
             color: #68766d;
-            font-size: 14px;
+            font-size: 13px;
             font-weight: bold;
+            text-transform: uppercase;
+            letter-spacing: 0.6px;
             margin-bottom: 8px;
         }
 
         .metric-value {
             color: #103e2d;
-            font-size: 27px;
+            font-size: 26px;
             font-weight: bold;
         }
 
         .metric-unit {
             color: #758078;
             font-size: 13px;
-            margin-top: 3px;
+            margin-top: 4px;
         }
 
         /* =========================
@@ -232,26 +257,29 @@
         }
 
         .emission-card {
-            border: 1px solid #dce6dc;
-            border-radius: 12px;
-            padding: 25px;
+            background-color: #fafcfa;
+            border: 1px solid #e0e8df;
+            border-radius: 10px;
+            padding: 22px;
         }
 
         .pollutant-name {
             font-weight: bold;
-            color: #145c3b;
+            color: #174c32;
+            font-size: 14px;
             margin-bottom: 8px;
         }
 
         .emission-value {
-            font-size: 27px;
+            font-size: 26px;
             font-weight: bold;
-            color: #18352a;
+            color: #123524;
         }
 
         .emission-unit {
             color: #748077;
             font-size: 13px;
+            margin-top: 4px;
         }
 
         /* =========================
@@ -261,7 +289,7 @@
         .source-grid {
             display: grid;
             grid-template-columns: repeat(2, 1fr);
-            gap: 30px;
+            gap: 24px;
         }
 
         /* =========================
@@ -273,9 +301,10 @@
             background-color: #fff5e6;
             border: 1px solid #ead4aa;
             border-radius: 10px;
-            padding: 15px;
-            margin-bottom: 20px;
+            padding: 15px 18px;
+            margin-bottom: 22px;
             color: #6b4c16;
+            font-size: 14px;
         }
 
         /* =========================
@@ -283,18 +312,26 @@
         ========================= */
 
         footer {
-            background-color: #0c3b2b;
-            color: white;
-            margin-top: 50px;
+            background-color: #0d2b1c;
+            color: #d7e4da;
             padding: 30px 8%;
+            margin-top: 60px;
         }
 
         .footer-content {
-            max-width: 1300px;
+            max-width: 1150px;
             margin: auto;
             display: flex;
             justify-content: space-between;
-            gap: 30px;
+            gap: 20px;
+        }
+
+        footer strong {
+            color: white;
+        }
+
+        footer p {
+            font-size: 14px;
         }
 
         /* =========================
@@ -302,11 +339,6 @@
         ========================= */
 
         @media (max-width: 850px) {
-            .nav-links {
-                gap: 12px;
-                flex-wrap: wrap;
-            }
-
             .info-grid,
             .operating-grid,
             .emissions-grid,
@@ -317,11 +349,6 @@
             .overview-panel {
                 align-items: flex-start;
                 flex-direction: column;
-                gap: 20px;
-            }
-
-            .page-header h1 {
-                font-size: 36px;
             }
         }
 
@@ -329,16 +356,20 @@
             nav {
                 flex-direction: column;
                 gap: 15px;
-                align-items: flex-start;
+            }
+
+            .nav-links {
+                gap: 15px;
+                flex-wrap: wrap;
+                justify-content: center;
+            }
+
+            .page-header h1 {
+                font-size: 34px;
             }
 
             main {
                 width: 92%;
-            }
-
-            .page-header {
-                padding-left: 4%;
-                padding-right: 4%;
             }
 
             .footer-content {
@@ -348,7 +379,6 @@
     </style>
 </head>
 
-
 <body>
 
     <!-- =========================
@@ -356,36 +386,30 @@
     ========================== -->
 
     <nav>
+        <div class="logo">EPA Data</div>
 
         <div class="nav-links">
-        <a href="{{ url_for('home') }}">Home</a>
-        <a href="{{ url_for('retrieval') }}">Retrieve Data</a>
-        <a href="{{ url_for('explorer') }}">Data Explorer</a>
-        <a href="{{ url_for('upload') }}">Upload Data</a>
-        <a href="{{ url_for('facility') }}">Facility Details</a>
-        <a href="{{ url_for('analysis') }}">Analysis</a>
-        <a href="{{ url_for('visualization') }}">Visualizations</a>
-        <a href="{{ url_for('prediction') }}">Prediction</a>
-        <a href="{{ url_for('download') }}">Download</a>
-    </div>
-
-</nav>
+            <a href="{{ url_for('home') }}">Home</a>
+            <a href="{{ url_for('retrieval') }}">Retrieve Data</a>
+            <a href="{{ url_for('explorer') }}">Data Explorer</a>
+            <a href="{{ url_for('upload') }}">Upload Data</a>
+            <a href="{{ url_for('facility') }}">Facility Details</a>
+            <a href="{{ url_for('analysis') }}">Analysis</a>
+            <a href="{{ url_for('prediction') }}">Prediction</a>
+            <a href="{{ url_for('visualization') }}">Visualizations</a>
+            <a href="{{ url_for('download') }}">Download</a>
+        </div>
+    </nav>
 
     <!-- =========================
          PAGE HEADER
     ========================== -->
 
     <header class="page-header">
-
         <div class="header-content">
+            <div class="page-label">Facility Record</div>
 
-            <div class="page-label">
-                Facility Record
-            </div>
-
-            <h1 id="facilityName">
-                Loading...
-            </h1>
+            <h1 id="facilityName">Loading...</h1>
 
             <div class="facility-subtitle">
                 Facility ID:
@@ -393,11 +417,8 @@
                 •
                 <span id="headerState">—</span>
             </div>
-
         </div>
-
     </header>
-
 
     <!-- =========================
          MAIN CONTENT
@@ -411,14 +432,11 @@
 
         <div id="statusMessage" class="status-message"></div>
 
-
         <!-- FACILITY OVERVIEW -->
 
         <div class="panel overview-panel">
-
             <div>
                 <h2>Facility Details</h2>
-
                 <p>
                     Environmental and operational information
                     associated with this facility.
@@ -428,393 +446,187 @@
             <div class="source-badge">
                 EPA CAMPD
             </div>
-
         </div>
-
 
         <!-- =========================
              IDENTIFICATION
         ========================== -->
 
         <div class="panel">
-
             <div class="panel-header">
-
                 <h2>Identification</h2>
-
                 <p>
                     Facility and generating-unit identification information.
                 </p>
-
             </div>
-
 
             <div class="info-grid">
-
                 <div class="info-item">
-
-                    <span class="info-label">
-                        Facility ID
-                    </span>
-
-                    <div class="info-value" id="facilityId">
-                        —
-                    </div>
-
+                    <span class="info-label">Facility ID</span>
+                    <div class="info-value" id="facilityId">—</div>
                 </div>
 
-
                 <div class="info-item">
-
-                    <span class="info-label">
-                        Facility Name
-                    </span>
-
-                    <div class="info-value" id="facilityNameDetail">
-                        —
-                    </div>
-
+                    <span class="info-label">Facility Name</span>
+                    <div class="info-value" id="facilityNameDetail">—</div>
                 </div>
 
-
                 <div class="info-item">
-
-                    <span class="info-label">
-                        Unit ID
-                    </span>
-
-                    <div class="info-value" id="unitId">
-                        —
-                    </div>
-
+                    <span class="info-label">Unit ID</span>
+                    <div class="info-value" id="unitId">—</div>
                 </div>
 
-
                 <div class="info-item">
-
-                    <span class="info-label">
-                        State
-                    </span>
-
-                    <div class="info-value" id="state">
-                        —
-                    </div>
-
+                    <span class="info-label">State</span>
+                    <div class="info-value" id="state">—</div>
                 </div>
 
-
                 <div class="info-item">
-
-                    <span class="info-label">
-                        County
-                    </span>
-
-                    <div class="info-value" id="county">
-                        —
-                    </div>
-
+                    <span class="info-label">County</span>
+                    <div class="info-value" id="county">—</div>
                 </div>
 
-
                 <div class="info-item">
-
-                    <span class="info-label">
-                        Source Category
-                    </span>
-
-                    <div class="info-value" id="sourceCategory">
-                        —
-                    </div>
-
+                    <span class="info-label">Source Category</span>
+                    <div class="info-value" id="sourceCategory">—</div>
                 </div>
-
             </div>
-
         </div>
-
 
         <!-- =========================
              OPERATING DATA
         ========================== -->
 
         <div class="panel">
-
             <div class="panel-header">
-
                 <h2>Operating Data</h2>
-
                 <p>
                     Annual operational measurements for this generating unit.
                 </p>
-
             </div>
-
 
             <div class="operating-grid">
-
                 <div class="metric-card">
-
-                    <div class="metric-label">
-                        Operating Time
-                    </div>
-
-                    <div class="metric-value" id="operatingTime">
-                        —
-                    </div>
-
-                    <div class="metric-unit">
-                        Hours
-                    </div>
-
+                    <div class="metric-label">Operating Time</div>
+                    <div class="metric-value" id="operatingTime">—</div>
+                    <div class="metric-unit">Hours</div>
                 </div>
 
-
                 <div class="metric-card">
-
-                    <div class="metric-label">
-                        Heat Input
-                    </div>
-
-                    <div class="metric-value" id="heatInput">
-                        —
-                    </div>
-
-                    <div class="metric-unit">
-                        MMBtu
-                    </div>
-
+                    <div class="metric-label">Heat Input</div>
+                    <div class="metric-value" id="heatInput">—</div>
+                    <div class="metric-unit">MMBtu</div>
                 </div>
 
-
                 <div class="metric-card">
-
-                    <div class="metric-label">
-                        Gross Load
-                    </div>
-
-                    <div class="metric-value" id="grossLoad">
-                        —
-                    </div>
-
-                    <div class="metric-unit">
-                        MWh
-                    </div>
-
+                    <div class="metric-label">Gross Load</div>
+                    <div class="metric-value" id="grossLoad">—</div>
+                    <div class="metric-unit">MWh</div>
                 </div>
-
             </div>
-
         </div>
-
 
         <!-- =========================
              EMISSIONS
         ========================== -->
 
         <div class="panel">
-
             <div class="panel-header">
-
                 <h2>Emissions</h2>
-
                 <p>
                     Annual reported emissions for the selected unit.
                 </p>
-
             </div>
-
 
             <div class="emissions-grid">
-
                 <div class="emission-card">
-
-                    <div class="pollutant-name">
-                        CO₂
-                    </div>
-
-                    <div class="emission-value" id="co2Emissions">
-                        —
-                    </div>
-
-                    <div class="emission-unit">
-                        Short Tons
-                    </div>
-
+                    <div class="pollutant-name">CO₂</div>
+                    <div class="emission-value" id="co2Emissions">—</div>
+                    <div class="emission-unit">Short Tons</div>
                 </div>
 
-
                 <div class="emission-card">
-
-                    <div class="pollutant-name">
-                        SO₂
-                    </div>
-
-                    <div class="emission-value" id="so2Emissions">
-                        —
-                    </div>
-
-                    <div class="emission-unit">
-                        Short Tons
-                    </div>
-
+                    <div class="pollutant-name">SO₂</div>
+                    <div class="emission-value" id="so2Emissions">—</div>
+                    <div class="emission-unit">Short Tons</div>
                 </div>
 
-
                 <div class="emission-card">
-
-                    <div class="pollutant-name">
-                        NOₓ
-                    </div>
-
-                    <div class="emission-value" id="noxEmissions">
-                        —
-                    </div>
-
-                    <div class="emission-unit">
-                        Short Tons
-                    </div>
-
+                    <div class="pollutant-name">NOₓ</div>
+                    <div class="emission-value" id="noxEmissions">—</div>
+                    <div class="emission-unit">Short Tons</div>
                 </div>
-
             </div>
-
         </div>
-
 
         <!-- =========================
              FUEL AND CONTROL INFO
         ========================== -->
 
         <div class="panel">
-
             <div class="panel-header">
-
                 <h2>Fuel &amp; Control Information</h2>
-
                 <p>
                     Fuel types and emissions-control information.
                 </p>
-
             </div>
-
 
             <div class="info-grid">
-
                 <div class="info-item">
-
-                    <span class="info-label">
-                        Primary Fuel
-                    </span>
-
-                    <div class="info-value" id="primaryFuel">
-                        —
-                    </div>
-
+                    <span class="info-label">Primary Fuel</span>
+                    <div class="info-value" id="primaryFuel">—</div>
                 </div>
 
-
                 <div class="info-item">
-
-                    <span class="info-label">
-                        Secondary Fuel
-                    </span>
-
-                    <div class="info-value" id="secondaryFuel">
-                        —
-                    </div>
-
+                    <span class="info-label">Secondary Fuel</span>
+                    <div class="info-value" id="secondaryFuel">—</div>
                 </div>
 
-
                 <div class="info-item">
-
-                    <span class="info-label">
-                        NOₓ Controls
-                    </span>
-
-                    <div class="info-value" id="noxControls">
-                        —
-                    </div>
-
+                    <span class="info-label">NOₓ Controls</span>
+                    <div class="info-value" id="noxControls">—</div>
                 </div>
 
-
                 <div class="info-item">
-
-                    <span class="info-label">
-                        Program Code
-                    </span>
-
-                    <div class="info-value" id="programCode">
-                        —
-                    </div>
-
+                    <span class="info-label">Program Code</span>
+                    <div class="info-value" id="programCode">—</div>
                 </div>
-
             </div>
-
         </div>
-
 
         <!-- =========================
              DATA SOURCE
         ========================== -->
 
         <div class="panel">
-
             <div class="panel-header">
-
                 <h2>Data Source &amp; Reporting</h2>
-
                 <p>
                     Information about the source and reporting period.
                 </p>
-
             </div>
-
 
             <div class="source-grid">
-
                 <div class="info-item">
-
-                    <span class="info-label">
-                        Data Source
-                    </span>
-
-                    <div class="info-value">
-                        EPA CAMPD
-                    </div>
-
+                    <span class="info-label">Data Source</span>
+                    <div class="info-value">EPA CAMPD</div>
                 </div>
 
-
                 <div class="info-item">
-
-                    <span class="info-label">
-                        Reporting Year
-                    </span>
-
-                    <div class="info-value" id="reportingYear">
-                        —
-                    </div>
-
+                    <span class="info-label">Reporting Year</span>
+                    <div class="info-value" id="reportingYear">—</div>
                 </div>
-
             </div>
-
         </div>
 
     </main>
-
 
     <!-- =========================
          FOOTER
     ========================== -->
 
     <footer>
-
         <div class="footer-content">
-
             <p>
                 <strong>EPA Data</strong><br>
                 Data Management, Evaluation,
@@ -824,20 +636,15 @@
             <p>
                 Environmental &amp; Power-Sector Data
             </p>
-
         </div>
-
     </footer>
-
 
     <!-- =========================
          FACILITY DATA JAVASCRIPT
     ========================== -->
 
     <script>
-
         function formatNumber(value, decimals = 3) {
-
             if (
                 value === null ||
                 value === undefined ||
@@ -860,9 +667,7 @@
             );
         }
 
-
         function displayValue(value) {
-
             if (
                 value === null ||
                 value === undefined ||
@@ -874,9 +679,7 @@
             return value;
         }
 
-
         async function loadFacilityDetails() {
-
             const params =
                 new URLSearchParams(window.location.search);
 
@@ -889,9 +692,7 @@
             const year =
                 params.get("year");
 
-
             if (!facilityId || !unitId || !year) {
-
                 document.getElementById("facilityName").textContent =
                     "Facility Details";
 
@@ -904,31 +705,23 @@
                 return;
             }
 
-
             const url =
                 `/api/facility-detail?facility_id=${encodeURIComponent(facilityId)}` +
                 `&unit_id=${encodeURIComponent(unitId)}` +
                 `&year=${encodeURIComponent(year)}`;
 
-
             try {
-
                 const response = await fetch(url);
-
                 const result = await response.json();
 
-
                 if (!response.ok || result.status !== "success") {
-
                     throw new Error(
                         result.message ||
                         "Facility could not be loaded."
                     );
                 }
 
-
                 const facility = result.data;
-
 
                 /* =========================
                    HEADER
@@ -942,7 +735,6 @@
 
                 document.getElementById("headerState").textContent =
                     displayValue(facility.state);
-
 
                 /* =========================
                    IDENTIFICATION
@@ -966,7 +758,6 @@
                 document.getElementById("sourceCategory").textContent =
                     displayValue(facility.source_category);
 
-
                 /* =========================
                    OPERATING DATA
                 ========================= */
@@ -986,7 +777,6 @@
                         facility.gross_load_mwh
                     );
 
-
                 /* =========================
                    EMISSIONS
                 ========================= */
@@ -1005,7 +795,6 @@
                     formatNumber(
                         facility.nox_mass_short_tons
                     );
-
 
                 /* =========================
                    FUEL / CONTROLS
@@ -1031,7 +820,6 @@
                         facility.program_code
                     );
 
-
                 /* =========================
                    REPORTING
                 ========================= */
@@ -1040,11 +828,7 @@
                     displayValue(
                         facility.reporting_year
                     );
-
-            }
-
-            catch (error) {
-
+            } catch (error) {
                 console.error(
                     "Facility detail error:",
                     error
@@ -1059,12 +843,9 @@
                 document.getElementById("statusMessage").textContent =
                     "Could not load this facility record. Please return to the Data Explorer and try again.";
             }
-
         }
 
-
         loadFacilityDetails();
-
     </script>
 
 </body>

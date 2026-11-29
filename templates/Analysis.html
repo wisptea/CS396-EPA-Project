@@ -38,8 +38,19 @@
         .form-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 20px; }
         .form-group { display: flex; flex-direction: column; }
         label { font-size: 13px; font-weight: bold; color: #405147; margin-bottom: 7px; }
-        input, select { padding: 12px; border: 1px solid #cbd5cb; border-radius: 6px; font-size: 14px; outline: none; }
+        input, select { padding: 12px; border: 1px solid #cbd5cb; border-radius: 6px; font-size: 14px; outline: none; background-color: white; }
         input:focus, select:focus { border-color: #4f805e; box-shadow: 0 0 0 3px rgba(79,128,94,0.1); }
+
+        .method-strip {
+            margin-top: 20px; background-color: #f7faf6; border: 1px solid #dce6da;
+            border-radius: 10px; padding: 15px 18px; font-size: 13px; color: #405147;
+        }
+        .method-strip-title {
+            font-size: 12px; font-weight: bold; text-transform: uppercase;
+            letter-spacing: 0.7px; color: #174c32; margin-bottom: 8px;
+        }
+        .method-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
+        .method-item strong { color: #123524; }
 
         .button-row { display: flex; gap: 12px; margin-top: 25px; }
         .analyze-button { background-color: #1f5b3b; color: white; border: none; padding: 13px 25px; border-radius: 6px; font-size: 15px; font-weight: bold; cursor: pointer; }
@@ -50,11 +61,25 @@
         .metric-label { color: #68766d; font-size: 13px; font-weight: bold; margin-bottom: 6px; text-transform: uppercase; }
         .metric-value { color: #103e2d; font-size: 24px; font-weight: bold; }
         .metric-unit { color: #758078; font-size: 12px; margin-top: 4px; }
+        .metric-sub { color: #536158; font-size: 12px; margin-top: 8px; }
+
+        .meta-box {
+            margin-top: 20px; background-color: #f7faf6; border: 1px solid #e0e8df;
+            border-radius: 10px; padding: 16px 20px; font-size: 13px; color: #405147;
+        }
+        .caveat-note {
+            margin-top: 14px; padding: 12px 16px; background-color: #edf3ea;
+            border-left: 4px solid #1f5b3b; border-radius: 4px; font-size: 13px; color: #34463d;
+        }
 
         footer { background-color: #0d2b1c; color: #d7e4da; padding: 30px 8%; margin-top: 60px; }
         .footer-content { max-width: 1100px; margin: auto; display: flex; justify-content: space-between; }
         footer strong { color: white; }
         footer p { font-size: 14px; }
+
+        @media (max-width: 750px) {
+            .form-grid, .metrics-grid, .method-grid { grid-template-columns: 1fr; }
+        }
     </style>
 </head>
 
@@ -87,48 +112,68 @@
     <div class="panel">
         <div class="panel-header">
             <h2>Select Facility &amp; Year</h2>
-            <p>Provide a facility ID and reporting year to execute TRACI evaluation factors.</p>
+            <p>Provide a facility ID and reporting year to execute TRACI evaluation factors (1 short ton = 907.18474 kg).</p>
         </div>
         <div class="form-grid">
             <div class="form-group">
                 <label for="analysisFacilityId">Facility ID (ORISPL)</label>
-                <input type="text" id="analysisFacilityId" placeholder="e.g. 3">
+                <input type="text" id="analysisFacilityId" placeholder="e.g. 3" oninput="syncAnalysisCharacteristics()">
             </div>
             <div class="form-group">
                 <label for="analysisYear">Reporting Year</label>
-                <select id="analysisYear">
+                <select id="analysisYear" onchange="syncAnalysisCharacteristics()">
                     <option value="2025">2025</option>
                     <option value="2024">2024</option>
                     <option value="2023">2023</option>
+                    <option value="2022">2022</option>
                 </select>
             </div>
         </div>
+
+        <div class="method-strip">
+            <div class="method-strip-title">TRACI Characterization &amp; Conversion Characteristics</div>
+            <div class="method-grid">
+                <div class="method-item"><strong>Target Selection:</strong> <span id="charAnalysisScope">Facility: Not set • Year: 2026</span></div>
+                <div class="method-item"><strong>Categories:</strong> Global Warming, Acidification, Smog Air</div>
+                <div class="method-item"><strong>Unit Basis:</strong> Short tons converted to kg (907.18474 kg/ton)</div>
+            </div>
+        </div>
+
         <div class="button-row">
-            <button class="analyze-button" onclick="runAnalysis()">Run TRACI Analysis</button>
+            <button type="button" class="analyze-button" onclick="runAnalysis()">Run TRACI Analysis</button>
         </div>
     </div>
 
     <div class="panel" id="resultsPanel" style="display: none;">
         <div class="panel-header">
             <h2>Impact Evaluation Results</h2>
-            <p id="resultSubtitle">Calculated environmental characterization metrics.</p>
+            <p id="resultSubtitle">Calculated environmental characterization metrics by impact category.</p>
         </div>
         <div class="metrics-grid">
             <div class="metric-card">
                 <div class="metric-label">Global Warming Potential</div>
                 <div class="metric-value" id="gwpValue">—</div>
                 <div class="metric-unit">kg CO₂ eq</div>
+                <div class="metric-sub" id="gwpIntensity">Intensity: —</div>
             </div>
             <div class="metric-card">
                 <div class="metric-label">Acidification Potential</div>
                 <div class="metric-value" id="apValue">—</div>
                 <div class="metric-unit">kg SO₂ eq</div>
+                <div class="metric-sub" id="apIntensity">Intensity: —</div>
             </div>
             <div class="metric-card">
                 <div class="metric-label">Smog Air Potential</div>
                 <div class="metric-value" id="spValue">—</div>
-                <div class="metric-unit">kg NOx eq</div>
+                <div class="metric-unit">kg O₃ eq / kg NOx eq</div>
+                <div class="metric-sub" id="spIntensity">Intensity: —</div>
             </div>
+        </div>
+        <div class="meta-box" id="traciMetadata">
+            TRACI Metadata: Version and factor details will appear here when returned by the backend.
+        </div>
+        <div class="caveat-note">
+            <strong>Note:</strong> TRACI characterization results represent comparative <em>potential</em> environmental impacts from reported air emissions and do not measure actual local exposure, illness, or proven environmental damage.
         </div>
     </div>
 </main>
@@ -141,6 +186,27 @@
 </footer>
 
 <script>
+function formatMetric(val) {
+    if (val === null || val === undefined || val === "") return "—";
+    const num = Number(val);
+    if (Number.isNaN(num)) return "—";
+    return num.toLocaleString(undefined, { maximumFractionDigits: 2 });
+}
+
+function formatIntensity(val, unit) {
+    if (val === null || val === undefined || val === "" || !Number.isFinite(Number(val))) {
+        return `Intensity: — (${unit})`;
+    }
+    return `Intensity: ${Number(val).toLocaleString(undefined, { maximumFractionDigits: 4 })} ${unit}`;
+}
+
+function syncAnalysisCharacteristics() {
+    const facId = document.getElementById("analysisFacilityId").value.trim();
+    const yr = document.getElementById("analysisYear").value;
+    document.getElementById("charAnalysisScope").textContent =
+        `Facility: ${facId || "Not set"} • Year: ${yr}`;
+}
+
 async function runAnalysis() {
     const facilityId = document.getElementById("analysisFacilityId").value.trim();
     const year = document.getElementById("analysisYear").value;
@@ -158,16 +224,32 @@ async function runAnalysis() {
             throw new Error(result.message || "Analysis failed.");
         }
 
-        const data = result.data;
-        document.getElementById("gwpValue").textContent = Number(data.gwp_total || 0).toLocaleString(undefined, {maximumFractionDigits: 2});
-        document.getElementById("apValue").textContent = Number(data.ap_total || 0).toLocaleString(undefined, {maximumFractionDigits: 2});
-        document.getElementById("spValue").textContent = Number(data.sp_total || 0).toLocaleString(undefined, {maximumFractionDigits: 2});
-        
+        const data = result.data || {};
+        document.getElementById("resultSubtitle").textContent =
+            `Facility ${facilityId} • Reporting Year ${year} • Conversion: 1 short ton = 907.18474 kg`;
+
+        document.getElementById("gwpValue").textContent = formatMetric(data.gwp_total);
+        document.getElementById("apValue").textContent = formatMetric(data.ap_total);
+        document.getElementById("spValue").textContent = formatMetric(data.sp_total);
+
+        document.getElementById("gwpIntensity").textContent = formatIntensity(data.gwp_per_mwh, "kg CO₂ eq / MWh");
+        document.getElementById("apIntensity").textContent = formatIntensity(data.ap_per_mwh, "kg SO₂ eq / MWh");
+        document.getElementById("spIntensity").textContent = formatIntensity(data.sp_per_mwh, "kg eq / MWh");
+
+        const traciVersion = data.traci_version || "EPA TRACI 2.2";
+        const factorsText = data.factors_used
+            ? JSON.stringify(data.factors_used)
+            : "Matched air-emission characterization factors for CO₂, SO₂, and NOₓ";
+        document.getElementById("traciMetadata").textContent =
+            `TRACI Version: ${traciVersion} | Factors: ${factorsText}`;
+
         document.getElementById("resultsPanel").style.display = "block";
     } catch (error) {
         alert("Error executing analysis: " + error.message);
     }
 }
+
+syncAnalysisCharacteristics();
 </script>
 
 </body>

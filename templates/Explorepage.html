@@ -260,6 +260,15 @@
             font-weight: bold;
         }
 
+        .facility-name a {
+            color: inherit;
+            text-decoration: none;
+        }
+
+        .facility-name a:hover {
+            text-decoration: underline;
+        }
+
         .pollutant {
             display: inline-block;
             background-color: #e7f0e5;
@@ -391,7 +400,7 @@
 
     <div class="panel">
         <div class="panel-header">
-            <h2>Filters & Range Options</h2>
+            <h2>Filters &amp; Range Options</h2>
             <p>Narrow the displayed records using the filters below.</p>
         </div>
         <div class="filter-grid">
@@ -400,7 +409,7 @@
                 <select id="stateFilter">
                     <option value="">All States</option>
                     <option value="KY">Kentucky</option>
-                    <option value="TN">Tennessee</optio>
+                    <option value="TN">Tennessee</option>
                     <option value="OH">Ohio</option>
                     <option value="IN">Indiana</option>
                     <option value="NY">New York</option>
@@ -415,7 +424,6 @@
                 </select>
             </div>
 
-            <!-- RANGE FILTERS FOR ALL THREE POLLUTANTS -->
             <div class="form-group">
                 <label for="minCo2Filter">Min CO₂ (Tons)</label>
                 <input type="number" id="minCo2Filter" placeholder="e.g. 1000">
@@ -443,7 +451,6 @@
                 <input type="number" id="maxNoxFilter" placeholder="e.g. 1000">
             </div>
 
-            <!-- SORTING CONTROLS -->
             <div class="form-group">
                 <label for="sortByFilter">Sort By Column</label>
                 <select id="sortByFilter">
@@ -480,7 +487,7 @@
         <div class="table-container">
             <table>
                 <thead>
-                        <tr>
+                    <tr>
                         <th>Facility ID</th>
                         <th>Facility Name</th>
                         <th>Unit</th>
@@ -514,7 +521,7 @@
 <footer>
     <div class="footer-content">
         <p><strong>EPA Data</strong><br>Data Management, Evaluation, and Visualization System</p>
-        <p>Environmental & Power-Sector Data</p>
+        <p>Environmental &amp; Power-Sector Data</p>
     </div>
 </footer>
 
@@ -554,7 +561,7 @@ async function searchData(page = 1) {
     if (search) params.append("search", search);
     if (state) params.append("state", state);
     if (year) params.append("year", year);
-    
+
     if (minCo2) params.append("min_co2", minCo2);
     if (maxCo2) params.append("max_co2", maxCo2);
     if (minSo2) params.append("min_so2", minSo2);
@@ -574,7 +581,7 @@ async function searchData(page = 1) {
 
         const records = result.data || [];
         totalPages = result.total_pages || 1;
-        
+
         updatePaginationUI(result.total_records || records.length, records.length);
         displayFacilities(records);
 
@@ -601,7 +608,6 @@ async function naturalSearch(page = 1) {
     currentSearchType = "natural";
     const limit = 20;
 
-    // Pass sorting options to natural language query as well
     const sortBy = document.getElementById("sortByFilter").value;
     const order = document.getElementById("sortOrderFilter").value;
 
@@ -627,7 +633,7 @@ async function naturalSearch(page = 1) {
         totalPages = result.total_pages || 1;
 
         updatePaginationUI(result.total_records, records.length);
-        displayFacilities(records, "CO2");
+        displayFacilities(records);
 
     } catch (error) {
         console.error("Natural language search error:", error);
@@ -646,7 +652,6 @@ function toggleSort(columnKey) {
         sortOrderSelect.value = "DESC";
     }
 
-    // Preserve whichever search mode the user was using!
     if (currentSearchType === "natural") {
         naturalSearch(1);
     } else {
@@ -659,7 +664,7 @@ function updatePaginationUI(totalRecords, pageRecordCount) {
     document.getElementById("nextPage").disabled = currentPage >= totalPages;
 
     document.getElementById("resultsCount").textContent = `${totalRecords} records`;
-    document.getElementById("paginationInfo").textContent = 
+    document.getElementById("paginationInfo").textContent =
         `Page ${currentPage} of ${totalPages} — showing ${pageRecordCount} of ${totalRecords} records`;
 }
 
@@ -723,13 +728,17 @@ function applyFilters() {
 function clearFilters() {
     document.getElementById("stateFilter").value = "";
     document.getElementById("yearFilter").value = "";
-    document.getElementById("pollutantFilter").value = "";
-    document.getElementById("sourceFilter").value = "";
     document.getElementById("searchInput").value = "";
+    document.getElementById("naturalSearchInput").value = "";
     document.getElementById("minCo2Filter").value = "";
     document.getElementById("maxCo2Filter").value = "";
+    document.getElementById("minSo2Filter").value = "";
+    document.getElementById("maxSo2Filter").value = "";
+    document.getElementById("minNoxFilter").value = "";
+    document.getElementById("maxNoxFilter").value = "";
     document.getElementById("sortByFilter").value = "co2_mass_short_tons";
     document.getElementById("sortOrderFilter").value = "DESC";
+    lastNaturalText = "";
     searchData(1);
 }
 

@@ -1,99 +1,103 @@
-#Creating the natural language search into it's own file so the app.py doesn't get too long
-#And it's easier to edit
 import re
+
+STATE_MAP = {
+    "alabama": "AL", "al": "AL", "alaska": "AK", "ak": "AK", "arizona": "AZ", "az": "AZ",
+    "arkansas": "AR", "ar": "AR", "california": "CA", "ca": "CA", "colorado": "CO", "co": "CO",
+    "connecticut": "CT", "ct": "CT", "delaware": "DE", "de": "DE",
+    "district of columbia": "DC", "dc": "DC", "florida": "FL", "fl": "FL",
+    "georgia": "GA", "ga": "GA", "hawaii": "HI", "hi": "HI", "idaho": "ID", "id": "ID",
+    "illinois": "IL", "il": "IL", "indiana": "IN", "in": "IN", "iowa": "IA", "ia": "IA",
+    "kansas": "KS", "ks": "KS", "kentucky": "KY", "ky": "KY", "louisiana": "LA", "la": "LA",
+    "maine": "ME", "me": "ME", "maryland": "MD", "md": "MD", "massachusetts": "MA", "ma": "MA",
+    "michigan": "MI", "mi": "MI", "minnesota": "MN", "mn": "MN", "mississippi": "MS", "ms": "MS",
+    "missouri": "MO", "mo": "MO", "montana": "MT", "mt": "MT", "nebraska": "NE", "ne": "NE",
+    "nevada": "NV", "nv": "NV", "new hampshire": "NH", "nh": "NH", "new jersey": "NJ", "nj": "NJ",
+    "new mexico": "NM", "nm": "NM", "new york": "NY", "ny": "NY",
+    "north carolina": "NC", "nc": "NC", "north dakota": "ND", "nd": "ND",
+    "ohio": "OH", "oh": "OH", "oklahoma": "OK", "ok": "OK", "oregon": "OR", "or": "OR",
+    "pennsylvania": "PA", "pa": "PA", "puerto rico": "PR", "pr": "PR",
+    "rhode island": "RI", "ri": "RI", "south carolina": "SC", "sc": "SC",
+    "south dakota": "SD", "sd": "SD", "tennessee": "TN", "tn": "TN", "texas": "TX", "tx": "TX",
+    "utah": "UT", "ut": "UT", "vermont": "VT", "vt": "VT", "virginia": "VA", "va": "VA",
+    "washington": "WA", "wa": "WA", "west virginia": "WV", "wv": "WV",
+    "wisconsin": "WI", "wi": "WI", "wyoming": "WY", "wy": "WY"
+}
+
 
 def parse_natural_language_query(text):
     """
     Parses a plain-English query string into structured filter parameters
     for emissions, fuels, states, and numerical thresholds.
     """
-    text = text.lower().strip()
-    
-    filters = {
-        "state": None,
-        "fuel": None,
-        "year": None,
-        "unit_type": None,
-        "so2_controls": None,
-        "nox_controls": None,
-        "min_co2": None,
-        "max_co2": None,
-        "min_so2": None,
-        "max_so2": None,
-        "min_op_time": None,
-        "min_gross_load": None
-    }
+    text_lower = text.lower().strip()
+    filters = {}
 
-    # 1. State Mapping
-    state_map = {
-        "kentucky": "KY", "texas": "TX", "california": "CA", "florida": "FL",
-        "ohio": "OH", "pennsylvania": "PA", "indiana": "IN", "illinois": "IL",
-        "georgia": "GA", "north carolina": "NC", "michigan": "MI", "alaska": "AK",
-        "district of columbia": "DC", "dc": "DC", "maine": "ME", "puerto rico": "PR", "vermont": "VT"
-    }
-    for full_name, code in state_map.items():
-        if full_name in text:
-            filters["state"] = code
+    # Avoid matching state abbreviation "in" when used as a preposition (e.g., "in 2025", "in Kentucky")
+    for state_name, abbreviation in STATE_MAP.items():
+        if state_name == "in":
+            # Only match "in" as Indiana if uppercase IN in original text or explicitly "indiana"
+            if re.search(r"\bIN\b", text):
+                filters["state"] = "IN"
+                break
+            continue
+        if re.search(r"\b" + re.escape(state_name) + r"\b", text_lower):
+            filters["state"] = abbreviation
             break
 
-    # 2. Year Extraction
-    year_match = re.search(r'\b(20\d{2})\b', text)
+    fuels = ["pipeline natural gas", "natural gas", "coal", "diesel oil", "oil", "gas", "petroleum"]
+    for fuel in fuels:
+        if re.search(r"\b" + re.escape(fuel) + r"\b", text_lower):
+            filters["fuel"] = "natural gas" if fuel == "gas" else fuel
+            break
+
+    year_match = re.search(r"\b(20\d{2})\b", text_lower)
     if year_match:
         filters["year"] = int(year_match.group(1))
 
-    # 3. Fuel Type
-    if "coal" in text:
-        filters["fuel"] = "coal"
-    elif "natural gas" in text or "gas" in text:
-        filters["fuel"] = "natural gas"
-    elif "oil" in text:
-        filters["fuel"] = "oil"
+    if "high co2" in text_lower or "large co2" in text_lower:
+        filters["min_co2"] = 500000.0
+    elif "low co2" in text_lower:
+        filters["max_co2"] = 100000.0
 
-    # 4. Unit Type
-    if "boiler" in text:
-        filters["unit_type"] = "boiler"
-    elif "turbine" in text:
-        filters["unit_type"] = "turbine"
+    pollutant_mapping = {
+        "co2": ("min_co2", "max_co2"),
+        "so2": ("min_so2", "max_so2"),
+        "nox": ("min_nox", "max_nox"),
+    }
 
-    # 5. Emission Controls
-    if "scrubber" in text or "so2 control" in text:
-        filters["so2_controls"] = True
-    if "low nox" in text or "nox control" in text:
-        filters["nox_controls"] = True
+    for pollutant, (min_key, max_key) in pollutant_mapping.items():
+        high_match = re.search(
+            rf"\b{pollutant}\b.*?(?:greater than|more than|exceeding|over|above|>)\s*([\d,]+(?:\.\d+)?)",
+            text_lower,
+        )
+        if high_match:
+            filters[min_key] = float(high_match.group(1).replace(",", ""))
 
-    # 6. Semantic/Numeric Thresholds (CO2, SO2, Operating Time, Gross Load)
-    if "high co2" in text or "large co2" in text:
-        filters["min_co2"] = 500000
-    elif "low co2" in text:
-        filters["max_co2"] = 100000
+        low_match = re.search(
+            rf"\b{pollutant}\b.*?(?:less than|under|below|<)\s*([\d,]+(?:\.\d+)?)",
+            text_lower,
+        )
+        if low_match:
+            filters[max_key] = float(low_match.group(1).replace(",", ""))
 
-    co2_match = re.search(r'co2.*?(?:greater than|>|exceeding|over|of)\s*(\d+)', text)
-    if co2_match:
-        filters["min_co2"] = float(co2_match.group(1))
-
-    so2_match = re.search(r'so2.*?(?:less than|<|under|below)\s*(\d+)', text)
-    if so2_match:
-        filters["max_so2"] = float(so2_match.group(1))
-        
-    so2_min_match = re.search(r'so2.*?(?:greater than|>|exceeding|over)\s*(\d+)', text)
-    if so2_min_match:
-        filters["min_so2"] = float(so2_min_match.group(1))
-
-    op_time_match = re.search(r'(?:operating time|hours).*?(?:greater than|>|exceeding|over|above)\s*(\d+)', text)
-    if op_time_match:
-        filters["min_op_time"] = float(op_time_match.group(1))
-
-    load_match = re.search(r'(?:gross load|load).*?(?:greater than|>|exceeding|over|above)\s*(\d+)', text)
+    load_match = re.search(
+        r"(?:gross load|load).*?(?:greater than|more than|exceeding|over|above|>)\s*([\d,]+(?:\.\d+)?)",
+        text_lower,
+    )
     if load_match:
-        filters["min_gross_load"] = float(load_match.group(1))
+        filters["min_gross_load"] = float(load_match.group(1).replace(",", ""))
+
+    op_match = re.search(
+        r"(?:operating time|hours).*?(?:greater than|more than|exceeding|over|above|>)\s*([\d,]+(?:\.\d+)?)",
+        text_lower,
+    )
+    if op_match:
+        filters["min_op_time"] = float(op_match.group(1).replace(",", ""))
 
     return filters
 
-#Helps with the export of the natural language and advanced language searches
+
 def build_where_clause(filters):
-    """
-    Takes a dictionary of filters and builds SQL WHERE clauses and parameters.
-    """
     where_clauses = []
     params = []
 
@@ -102,63 +106,63 @@ def build_where_clause(filters):
         params.append(filters["state"])
     if filters.get("year"):
         where_clauses.append("e.reporting_year = %s")
-        params.append(filters["year"])
+        params.append(int(filters["year"]))
     if filters.get("fuel"):
         where_clauses.append("e.primary_fuel_type LIKE %s")
         params.append(f"%{filters['fuel']}%")
-    if filters.get("min_co2"):
+    if filters.get("min_co2") is not None:
         where_clauses.append("e.co2_mass_short_tons >= %s")
-        params.append(filters["min_co2"])
-    if filters.get("max_co2"):
+        params.append(float(filters["min_co2"]))
+    if filters.get("max_co2") is not None:
         where_clauses.append("e.co2_mass_short_tons <= %s")
-        params.append(filters["max_co2"])
-    if filters.get("min_so2"):
+        params.append(float(filters["max_co2"]))
+    if filters.get("min_so2") is not None:
         where_clauses.append("e.so2_mass_short_tons >= %s")
-        params.append(filters["min_so2"])
-    if filters.get("max_so2"):
+        params.append(float(filters["min_so2"]))
+    if filters.get("max_so2") is not None:
         where_clauses.append("e.so2_mass_short_tons <= %s")
-        params.append(filters["max_so2"])
-    if filters.get("min_op_time"):
+        params.append(float(filters["max_so2"]))
+    if filters.get("min_nox") is not None:
+        where_clauses.append("e.nox_mass_short_tons >= %s")
+        params.append(float(filters["min_nox"]))
+    if filters.get("max_nox") is not None:
+        where_clauses.append("e.nox_mass_short_tons <= %s")
+        params.append(float(filters["max_nox"]))
+    if filters.get("min_op_time") is not None:
         where_clauses.append("e.sum_of_the_operating_time >= %s")
-        params.append(filters["min_op_time"])
-    if filters.get("min_gross_load"):
+        params.append(float(filters["min_op_time"]))
+    if filters.get("min_gross_load") is not None:
         where_clauses.append("e.gross_load_mwh >= %s")
-        params.append(filters["min_gross_load"])
+        params.append(float(filters["min_gross_load"]))
 
-    where_sql = ""
-    if where_clauses:
-        where_sql = "WHERE " + " AND ".join(where_clauses)
-        
+    where_sql = "WHERE " + " AND ".join(where_clauses) if where_clauses else ""
     return where_sql, params
 
-#Helps with sorting
+
 def get_sorting_sql(request):
-    """
-    Extracts and whitelists sorting parameters from any request
-    to prevent SQL injection and return a safe ORDER BY clause.
-    """
-    sort_field = (request.args.get('sort') or request.args.get('sort_by', 'co2')).lower()
-    sort_order = (request.args.get('order') or request.args.get('order_by', 'desc')).upper()
+    sort_field = (request.args.get("sort_by") or request.args.get("sort") or "co2_mass_short_tons").lower()
+    sort_order = (request.args.get("order") or request.args.get("order_by") or "DESC").upper()
 
     allowed_sorts = {
-        'co2': 'e.co2_mass_short_tons',
-        'co2_mass_short_tons': 'e.co2_mass_short_tons',
-        'so2': 'e.so2_mass_short_tons',
-        'so2_mass_short_tons': 'e.so2_mass_short_tons',
-        'nox': 'e.nox_mass_short_tons',
-        'nox_mass_short_tons': 'e.nox_mass_short_tons',
-        'load': 'e.gross_load_mwh',
-        'gross_load_mwh': 'e.gross_load_mwh',
-        'time': 'e.sum_of_the_operating_time',
-        'sum_of_the_operating_time': 'e.sum_of_the_operating_time',
-        'year': 'e.reporting_year',
-        'reporting_year': 'e.reporting_year'
+        "co2": "e.co2_mass_short_tons",
+        "co2_mass_short_tons": "e.co2_mass_short_tons",
+        "so2": "e.so2_mass_short_tons",
+        "so2_mass_short_tons": "e.so2_mass_short_tons",
+        "nox": "e.nox_mass_short_tons",
+        "nox_mass_short_tons": "e.nox_mass_short_tons",
+        "load": "e.gross_load_mwh",
+        "gross_load_mwh": "e.gross_load_mwh",
+        "time": "e.sum_of_the_operating_time",
+        "sum_of_the_operating_time": "e.sum_of_the_operating_time",
+        "year": "e.reporting_year",
+        "reporting_year": "e.reporting_year",
+        "facility": "f.facility_name",
+        "state": "f.state",
     }
-    
-    db_column = allowed_sorts.get(sort_field, 'e.co2_mass_short_tons')
-    safe_order = 'ASC' if sort_order == 'ASC' else 'DESC'
-    
+
+    db_column = allowed_sorts.get(sort_field, "e.co2_mass_short_tons")
+    safe_order = "ASC" if sort_order == "ASC" else "DESC"
+
     order_sql = f"ORDER BY {db_column} {safe_order}"
-    sorting_metadata = {"sort": sort_field, "order": safe_order}
-    
+    sorting_metadata = {"sort_by": sort_field, "order": safe_order}
     return order_sql, sorting_metadata

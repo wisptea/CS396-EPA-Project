@@ -8,7 +8,6 @@
     <title>EPA Data Retrieval | epaData</title>
 
     <style>
-
         * {
             box-sizing: border-box;
             margin: 0;
@@ -25,10 +24,6 @@
             color: #263238;
             line-height: 1.6;
         }
-
-        /* =========================
-           NAVIGATION
-        ========================== */
 
         nav {
             background-color: #123524;
@@ -60,18 +55,8 @@
             color: #b7d7b0;
         }
 
-        /* =========================
-           PAGE HEADER
-        ========================== */
-
         .page-header {
-            background:
-                linear-gradient(
-                    110deg,
-                    #123524,
-                    #275940
-                );
-
+            background: linear-gradient(110deg, #123524, #275940);
             color: white;
             padding: 60px 8%;
         }
@@ -101,10 +86,6 @@
             font-size: 16px;
         }
 
-        /* =========================
-           MAIN LAYOUT
-        ========================== */
-
         main {
             width: 86%;
             max-width: 1150px;
@@ -117,10 +98,6 @@
             gap: 25px;
             align-items: start;
         }
-
-        /* =========================
-           PANELS
-        ========================== */
 
         .panel {
             background-color: white;
@@ -145,10 +122,6 @@
             font-size: 14px;
         }
 
-        /* =========================
-           STEP LABEL
-        ========================== */
-
         .step {
             display: inline-block;
             background-color: #dcebd8;
@@ -159,10 +132,6 @@
             border-radius: 15px;
             margin-bottom: 10px;
         }
-
-        /* =========================
-           FORM
-        ========================== */
 
         .form-grid {
             display: grid;
@@ -205,19 +174,11 @@
             box-shadow: 0 0 0 3px rgba(79, 128, 94, 0.12);
         }
 
-        /* =========================
-           DIVIDER
-        ========================== */
-
         .divider {
             border: none;
             border-top: 1px solid #e5ebe4;
             margin: 28px 0;
         }
-
-        /* =========================
-           BUTTONS
-        ========================== */
 
         .button-row {
             display: flex;
@@ -254,10 +215,6 @@
             background-color: #e1e9df;
         }
 
-        /* =========================
-           STATUS SIDEBAR
-        ========================== */
-
         .status-panel {
             position: sticky;
             top: 25px;
@@ -291,8 +248,6 @@
             font-weight: bold;
         }
 
-        /* STATUS BADGE */
-
         .status-badge {
             display: inline-block;
             background-color: #e5f2e2;
@@ -302,10 +257,6 @@
             font-size: 14px;
             font-weight: bold;
         }
-
-        /* =========================
-           RESULTS
-        ========================== */
 
         .results-panel {
             margin-top: 25px;
@@ -330,8 +281,6 @@
             font-size: 13px;
             font-weight: bold;
         }
-
-        /* TABLE */
 
         .table-container {
             overflow-x: auto;
@@ -373,10 +322,6 @@
             margin-bottom: 5px;
         }
 
-        /* =========================
-           FOOTER
-        ========================== */
-
         footer {
             background-color: #0d2b1c;
             color: #d7e4da;
@@ -400,12 +345,7 @@
             font-size: 14px;
         }
 
-        /* =========================
-           RESPONSIVE
-        ========================== */
-
         @media (max-width: 850px) {
-
             .retrieval-layout {
                 grid-template-columns: 1fr;
             }
@@ -413,11 +353,9 @@
             .status-panel {
                 position: static;
             }
-
         }
 
         @media (max-width: 650px) {
-
             nav {
                 flex-direction: column;
                 gap: 15px;
@@ -450,170 +388,73 @@
             .footer-content {
                 flex-direction: column;
             }
-
         }
-
     </style>
-
 </head>
-
 
 <body>
 
-    <!-- =========================
-         NAVIGATION
-    ========================== -->
-
-  <nav>
-    <div class="logo">
-        EPA Data
-    </div>
-
-    <div class="nav-links">
-        <a href="{{ url_for('home') }}">Home</a>
-        <a href="{{ url_for('retrieval') }}">Retrieve Data</a>
-        <a href="{{ url_for('explorer') }}">Data Explorer</a>
-        <a href="{{ url_for('upload') }}">Upload Data</a>
-        <a href="{{ url_for('facility') }}">Facility Details</a>
-        <a href="{{ url_for('analysis') }}">Analysis</a>
-        <a href="{{ url_for('prediction') }}">Prediction</a>
-        <a href="{{ url_for('visualization') }}">Visualizations</a>
-        <a href="{{ url_for('download') }}">Download</a>
-    </div>
-</nav>
-
-
-    <!-- =========================
-         HEADER
-    ========================== -->
+    <nav>
+        <div class="logo">EPA Data</div>
+        <div class="nav-links">
+            <a href="{{ url_for('home') }}">Home</a>
+            <a href="{{ url_for('retrieval') }}">Retrieve Data</a>
+            <a href="{{ url_for('explorer') }}">Data Explorer</a>
+            <a href="{{ url_for('upload') }}">Upload Data</a>
+            <a href="{{ url_for('facility') }}">Facility Details</a>
+            <a href="{{ url_for('analysis') }}">Analysis</a>
+            <a href="{{ url_for('prediction') }}">Prediction</a>
+            <a href="{{ url_for('visualization') }}">Visualizations</a>
+            <a href="{{ url_for('download') }}">Download</a>
+        </div>
+    </nav>
 
     <header class="page-header">
-
         <div class="header-content">
-
-            <div class="page-label">
-                Environmental Data
-            </div>
-
-            <h1>
-                EPA Data Retrieval
-            </h1>
-
+            <div class="page-label">Environmental Data</div>
+            <h1>EPA Data Retrieval</h1>
             <p>
                 Select an EPA data source and apply filters to retrieve
                 environmental and power-sector records for analysis.
             </p>
-
         </div>
-
     </header>
 
-
-    <!-- =========================
-         MAIN CONTENT
-    ========================== -->
-
     <main>
-
         <div class="retrieval-layout">
-
-
-            <!-- =====================
-                 LEFT SIDE
-            ====================== -->
-
             <div class="panel">
-
                 <div class="panel-header">
-
-                    <span class="step">
-                        STEP 1
-                    </span>
-
-                    <h2>
-                        Select Data Source
-                    </h2>
-
-                    <p>
-                        Choose where the environmental records
-                        should be retrieved from.
-                    </p>
-
+                    <span class="step">STEP 1</span>
+                    <h2>Select Data Source</h2>
+                    <p>Choose where the environmental records should be retrieved from.</p>
                 </div>
-
 
                 <div class="form-group">
-
-                    <label for="method">
-                        Retrieval Method
-                    </label>
-
+                    <label for="method">Retrieval Method</label>
                     <select id="method">
-
-                        <option value="">
-                            Choose a data source
-                        </option>
-
-                        <option value="EPA CAMPD">
-                            EPA CAMPD
-                        </option>
-
-                        <option value="EPA TRACI">
-                            EPA TRACI
-                        </option>
-
-                        <option value="Stored epaData Records">
-                            Stored epaData Records
-                        </option>
-
+                        <option value="">Choose a data source</option>
+                        <option value="EPA CAMPD">EPA CAMPD</option>
+                        <option value="EPA TRACI">EPA TRACI</option>
+                        <option value="Stored epaData Records">Stored epaData Records</option>
                     </select>
-
                 </div>
-
 
                 <hr class="divider">
 
-
-                <!-- FILTERS -->
-
                 <div class="panel-header">
-
-                    <span class="step">
-                        STEP 2
-                    </span>
-
-                    <h2>
-                        Apply Filters
-                    </h2>
-
-                    <p>
-                        Narrow the retrieved records using one or
-                        more optional filters.
-                    </p>
-
+                    <span class="step">STEP 2</span>
+                    <h2>Apply Filters</h2>
+                    <p>Narrow the retrieved records using one or more optional filters.</p>
                 </div>
 
-
                 <div class="form-grid">
-
-
-                    <!-- STATE -->
-
                     <div class="form-group">
-
-                        <label for="state">
-                            State
-                        </label>
-
+                        <label for="state">State</label>
                         <select id="state">
-
-                            <option value="">
-                                All States
-                            </option>
-
+                            <option value="">All States</option>
                             <option value="KY">Kentucky</option>
                             <option value="TN">Tennessee</option>
-                            <option value ="OH">Ohio </option>
+                            <option value="OH">Ohio</option>
                             <option value="IN">Indiana</option>
                             <option value="AL">Alabama</option>
                             <option value="CA">California</option>
@@ -621,467 +462,236 @@
                             <option value="GA">Georgia</option>
                             <option value="TX">Texas</option>
                         </select>
-
                     </div>
 
-
-                    <!-- YEAR -->
-
                     <div class="form-group">
-
-                        <label for="year">
-                            Year
-                        </label>
-
+                        <label for="year">Year</label>
                         <select id="year">
-
-                            <option value="">
-                                All Years
-                            </option>
-
-                            <option>2025</option>
-                            <option>2024</option>
-                            <option>2023</option>
-                            <option>2022</option>
-
+                            <option value="">All Years</option>
+                            <option value="2026">2026</option>
+                            <option value="2025">2025</option>
+                            <option value="2024">2024</option>
+                            <option value="2023">2023</option>
+                            <option value="2022">2022</option>
                         </select>
-
                     </div>
 
-
-                    <!-- POLLUTANT -->
-
                     <div class="form-group">
-
-                        <label for="pollutant">
-                            Pollutant
-                        </label>
-
+                        <label for="pollutant">Pollutant</label>
                         <select id="pollutant">
-
-                            <option value="">
-                                All Pollutants
-                            </option>
-
-                            <option>CO₂</option>
-                            <option>SO₂</option>
-                            <option>NOₓ</option>
-
+                            <option value="">All Pollutants</option>
+                            <option value="CO₂">CO₂</option>
+                            <option value="SO₂">SO₂</option>
+                            <option value="NOₓ">NOₓ</option>
                         </select>
-
                     </div>
-
-
-                    <!-- FACILITY -->
 
                     <div class="form-group">
-
-                        <label for="facility">
-                            Facility Name or ID
-                        </label>
-
-                        <input
-                            type="text"
-                            id="facility"
-                            placeholder="Example: Paradise"
-                        >
-
+                        <label for="facility">Facility Name or ID</label>
+                        <input type="text" id="facility" placeholder="Example: Paradise">
                     </div>
-
                 </div>
-
-
-                <!-- BUTTONS -->
 
                 <div class="button-row">
-
-                    <button
-                        class="retrieve-button"
-                        onclick="retrieveData()">
-
-                        Retrieve Data
-
-                    </button>
-
-
-                    <button
-                        class="clear-button"
-                        onclick="clearFilters()">
-
-                        Clear Filters
-
-                    </button>
-
+                    <button type="button" class="retrieve-button" onclick="retrieveData()">Retrieve Data</button>
+                    <button type="button" class="clear-button" onclick="clearFilters()">Clear Filters</button>
                 </div>
-
             </div>
-
-
-            <!-- =====================
-                 RIGHT STATUS PANEL
-            ====================== -->
 
             <div class="panel status-panel">
-
-                <h2 class="status-heading">
-                    Retrieval Summary
-                </h2>
-
+                <h2 class="status-heading">Retrieval Summary</h2>
 
                 <div class="status-item">
-
                     <h3>Status</h3>
-
-                    <span
-                        class="status-badge"
-                        id="status">
-
-                        Ready
-
-                    </span>
-
+                    <span class="status-badge" id="status">Ready</span>
                 </div>
 
-
                 <div class="status-item">
-
                     <h3>Data Source</h3>
-
-                    <div
-                        class="status-value"
-                        id="source">
-
-                        —
-
-                    </div>
-
+                    <div class="status-value" id="source">—</div>
                 </div>
 
-
                 <div class="status-item">
-
                     <h3>Records Retrieved</h3>
-
-                    <div
-                        class="status-value"
-                        id="recordCount">
-
-                        0
-
-                    </div>
-
+                    <div class="status-value" id="recordCount">0</div>
                 </div>
 
-
                 <div class="status-item">
-
                     <h3>Selected State</h3>
-
-                    <div
-                        class="status-value"
-                        id="selectedState">
-
-                        All
-
-                    </div>
-
+                    <div class="status-value" id="selectedState">All</div>
                 </div>
-
 
                 <div class="status-item">
-
                     <h3>Selected Year</h3>
-
-                    <div
-                        class="status-value"
-                        id="selectedYear">
-
-                        All
-
-                    </div>
-
+                    <div class="status-value" id="selectedYear">All</div>
                 </div>
-
             </div>
-
         </div>
-
-
-        <!-- =========================
-             RESULTS SECTION
-        ========================== -->
 
         <div class="panel results-panel">
-
             <div class="results-header">
-
                 <div>
-
-                    <h2>
-                        Retrieved Records
-                    </h2>
-
-                    <p>
-                        Environmental records matching your selected filters.
-                    </p>
-
+                    <h2>Retrieved Records</h2>
+                    <p>Environmental records matching your selected filters.</p>
                 </div>
-
-                <div
-                    class="results-count"
-                    id="resultsBadge">
-
-                    0 records
-
-                </div>
-
+                <div class="results-count" id="resultsBadge">0 records</div>
             </div>
 
-
-            <div
-                class="empty-results"
-                id="emptyResults">
-
-                <h3>
-                    No data retrieved yet
-                </h3>
-
-                <p>
-                    Select a data source and filters above,
-                    then click Retrieve Data.
-                </p>
-
+            <div class="empty-results" id="emptyResults">
+                <h3>No data retrieved yet</h3>
+                <p>Select a data source and filters above, then click Retrieve Data.</p>
             </div>
 
-
-            <!--
-            This table can later be populated
-            using data returned from Flask/MySQL.
-            -->
-
-            <div
-                class="table-container"
-                id="resultsTable"
-                style="display: none;">
-
+            <div class="table-container" id="resultsTable" style="display: none;">
                 <table>
-
                     <thead>
-
                         <tr>
-
-                            <th>
-                                Facility ID
-                            </th>
-
-                            <th>
-                                Facility Name
-                            </th>
-
-                            <th>
-                                State
-                            </th>
-
-                            <th>
-                                Year
-                            </th>
-
-                            <th>
-                                Pollutant
-                            </th>
-
-                            <th>
-                                Emissions
-                            </th>
-
+                            <th>Facility ID</th>
+                            <th>Facility Name</th>
+                            <th>State</th>
+                            <th>Year</th>
+                            <th>Pollutant</th>
+                            <th>Emissions</th>
                         </tr>
-
                     </thead>
-
-                    <tbody id="tableBody">
-
-                    </tbody>
-
+                    <tbody id="tableBody"></tbody>
                 </table>
-
             </div>
-
         </div>
-
     </main>
 
-
-    <!-- =========================
-         FOOTER
-    ========================== -->
-
     <footer>
-
         <div class="footer-content">
-
-            <p>
-                <strong>EPA Data</strong><br>
-                Data Management, Evaluation,
-                and Visualization System
-            </p>
-
-            <p>
-                Environmental & Power-Sector Data
-            </p>
-
+            <p><strong>EPA Data</strong><br>Data Management, Evaluation, and Visualization System</p>
+            <p>Environmental &amp; Power-Sector Data</p>
         </div>
-
     </footer>
 
-
-    <!-- =========================
-         JAVASCRIPT
-    ========================== -->
-
     <script>
+        async function retrieveData() {
+            const method = document.getElementById("method").value;
+            const state = document.getElementById("state").value;
+            const year = document.getElementById("year").value;
+            const pollutant = document.getElementById("pollutant").value;
+            const facility = document.getElementById("facility").value.trim();
 
-    
-async function retrieveData() {
-    const method = document.getElementById("method").value;
-    const state = document.getElementById("state").value;
-    const year = document.getElementById("year").value;
-    const pollutant = document.getElementById("pollutant").value;
-    const facility = document.getElementById("facility").value.trim();
+            if (!method) {
+                alert("Please select a data source.");
+                return;
+            }
 
-    if (!method) {
-        alert("Please select a data source.");
-        return;
-    }
+            const status = document.getElementById("status");
+            status.textContent = "Retrieving...";
 
-    const status = document.getElementById("status");
-    status.textContent = "Retrieving...";
+            document.getElementById("source").textContent = method;
+            document.getElementById("selectedState").textContent = state || "All";
+            document.getElementById("selectedYear").textContent = year || "All";
 
-    document.getElementById("source").textContent = method;
-    document.getElementById("selectedState").textContent = state || "All";
-    document.getElementById("selectedYear").textContent = year || "All";
+            try {
+                const params = new URLSearchParams();
+                params.set("source_method", method);
+                if (state) params.set("state", state);
+                if (year) params.set("year", year);
+                if (pollutant) params.set("pollutant", pollutant);
+                if (facility) {
+                    params.set("search", facility);
+                    params.set("facility", facility);
+                }
 
-    try {
-        const params = new URLSearchParams();
+                const response = await fetch("/api/search/advanced?" + params.toString());
+                const data = await response.json();
 
-        if (state) params.set("state", state);
-        if (year) params.set("year", year);
-        if (pollutant) params.set("pollutant", pollutant);
-        if (facility) params.set("facility", facility);
+                if (!response.ok) {
+                    throw new Error(data.message || ("Server returned " + response.status));
+                }
 
-        const response = await fetch(
-            "/api/search/advanced?" + params.toString()
-        );
+                const records = Array.isArray(data.data) ? data.data : [];
+                const totalCount = data.total_records ?? data.total ?? records.length;
 
-        if (!response.ok) {
-            throw new Error("Server returned " + response.status);
+                document.getElementById("recordCount").textContent = totalCount;
+                document.getElementById("resultsBadge").textContent = totalCount + " records";
+                status.textContent = "Completed";
+
+                const tableBody = document.getElementById("tableBody");
+                const resultsTable = document.getElementById("resultsTable");
+                const emptyResults = document.getElementById("emptyResults");
+
+                tableBody.innerHTML = "";
+
+                if (records.length > 0) {
+                    emptyResults.style.display = "none";
+                    resultsTable.style.display = "block";
+
+                    const pollutantColumns = {
+                        "CO₂": "co2_mass_short_tons",
+                        "SO₂": "so2_mass_short_tons",
+                        "NOₓ": "nox_mass_short_tons"
+                    };
+
+                    const emissionColumn = pollutantColumns[pollutant] || "co2_mass_short_tons";
+
+                    records.forEach(record => {
+                        const row = document.createElement("tr");
+                        const rawVal = record[emissionColumn];
+                        const formattedVal = (rawVal !== null && rawVal !== undefined && rawVal !== "" && !Number.isNaN(Number(rawVal)))
+                            ? Number(rawVal).toLocaleString(undefined, { maximumFractionDigits: 2 })
+                            : (rawVal ?? "N/A");
+
+                        const values = [
+                            record.facility_id,
+                            record.facility_name,
+                            record.state,
+                            record.reporting_year,
+                            pollutant || "CO₂",
+                            formattedVal
+                        ];
+
+                        values.forEach(value => {
+                            const cell = document.createElement("td");
+                            cell.textContent = value ?? "N/A";
+                            row.appendChild(cell);
+                        });
+
+                        tableBody.appendChild(row);
+                    });
+                } else {
+                    emptyResults.style.display = "block";
+                    resultsTable.style.display = "none";
+                    emptyResults.innerHTML =
+                        "<h3>No matching records found</h3>" +
+                        "<p>Try changing your filters.</p>";
+                }
+            } catch (error) {
+                console.error("Retrieval error:", error);
+                status.textContent = "Failed";
+                alert("Unable to retrieve data: " + error.message);
+            }
         }
 
-        const data = await response.json();
-        console.log("Retrieval response:", data);
-
-        // We will connect the returned records to the
-        // results table after confirming the response format.
-      const records = Array.isArray(data.data) ? data.data : [];
-
-console.log("Records found:", records.length);
-console.log("First record:", records[0]);
-
-document.getElementById("recordCount").textContent =
-    data.total ?? records.length;
-
-document.getElementById("resultsBadge").textContent =
-    (data.total ?? records.length) + " records";
-
-status.textContent = "Completed";
-
-const tableBody = document.getElementById("tableBody");
-const resultsTable = document.getElementById("resultsTable");
-const emptyResults = document.getElementById("emptyResults");
-
-tableBody.innerHTML = "";
-
-if (records.length > 0) {
-    emptyResults.style.display = "none";
-    resultsTable.style.display = "block";
-
-    const pollutantColumns = {
-        "CO₂": "co2_mass_short_tons",
-        "SO₂": "so2_mass_short_tons",
-        "NOₓ": "nox_mass_short_tons"
-    };
-
-    const emissionColumn =
-        pollutantColumns[pollutant] || "co2_mass_short_tons";
-
-    records.forEach(record => {
-        const row = document.createElement("tr");
-
-        const values = [
-            record.facility_id,
-            record.facility_name,
-            record.state,
-            record.reporting_year,
-            pollutant || "CO₂",
-            record[emissionColumn]
-        ];
-
-        values.forEach(value => {
-            const cell = document.createElement("td");
-            cell.textContent = value ?? "N/A";
-            row.appendChild(cell);
-        });
-
-        tableBody.appendChild(row);
-    });
-
-} else {
-    emptyResults.style.display = "block";
-    resultsTable.style.display = "none";
-    emptyResults.innerHTML =
-        "<h3>No matching records found</h3>" +
-        "<p>Try changing your filters.</p>";
-}
-
-
-    } catch (error) {
-        console.error("Retrieval error:", error);
-        status.textContent = "Failed";
-        alert("Unable to retrieve data: " + error.message);
-    }
-}
-
-
-
         function clearFilters() {
-
             document.getElementById("method").value = "";
             document.getElementById("state").value = "";
             document.getElementById("year").value = "";
             document.getElementById("pollutant").value = "";
             document.getElementById("facility").value = "";
 
-            document.getElementById("status").textContent =
-                "Ready";
+            document.getElementById("status").textContent = "Ready";
+            document.getElementById("source").textContent = "—";
+            document.getElementById("recordCount").textContent = "0";
+            document.getElementById("selectedState").textContent = "All";
+            document.getElementById("selectedYear").textContent = "All";
+            document.getElementById("resultsBadge").textContent = "0 records";
 
-            document.getElementById("source").textContent =
-                "—";
+            document.getElementById("tableBody").innerHTML = "";
+            document.getElementById("resultsTable").style.display = "none";
 
-            document.getElementById("recordCount").textContent =
-                "0";
-
-            document.getElementById("selectedState").textContent =
-                "All";
-
-            document.getElementById("selectedYear").textContent =
-                "All";
-
-            document.getElementById("resultsBadge").textContent =
-                "0 records";
-
+            const emptyResults = document.getElementById("emptyResults");
+            emptyResults.style.display = "block";
+            emptyResults.innerHTML =
+                "<h3>No data retrieved yet</h3>" +
+                "<p>Select a data source and filters above, then click Retrieve Data.</p>";
         }
-
     </script>
 
 </body>
-
 </html>

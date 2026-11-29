@@ -1,387 +1,563 @@
-
 <!DOCTYPE html>
 <html lang="en">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>EPA Data Visualizations</title>
+    <title>EPA Data Visualizations | epaData</title>
 
     <!-- Plotly library -->
     <script src="https://cdn.plot.ly/plotly-2.35.2.min.js"></script>
 
     <!-- jStat library for statistical testing -->
-<script src="https://cdn.jsdelivr.net/npm/jstat@1.9.6/dist/jstat.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/jstat@1.9.6/dist/jstat.min.js"></script>
+
     <style>
         * {
             box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+
+        html {
+            scroll-behavior: smooth;
         }
 
         body {
-            margin: 0;
-            font-family: Arial, sans-serif;
-            background: #f6f8f5;
+            font-family: Arial, Helvetica, sans-serif;
+            background-color: #f6f8f5;
             color: #263238;
+            line-height: 1.6;
         }
 
         nav {
-            background: #123524;
-            padding: 18px 35px;
+            background-color: #123524;
+            color: white;
+            padding: 18px 8%;
             display: flex;
             justify-content: space-between;
             align-items: center;
-            flex-wrap: wrap;
-            gap: 15px;
+            box-shadow: 0 2px 8px rgba(0, 0, 0, 0.12);
         }
 
-        nav h2 {
-            color: white;
-            margin: 0;
+        .logo {
+            font-size: 23px;
+            font-weight: bold;
         }
 
         .nav-links {
             display: flex;
-            flex-wrap: wrap;
-            gap: 20px;
+            gap: 28px;
         }
 
-        .nav-links a {
+        nav a {
             color: white;
             text-decoration: none;
+            font-size: 15px;
         }
 
-        .nav-links a:hover {
-            text-decoration: underline;
+        nav a:hover {
+            color: #b7d7b0;
         }
 
-        .container {
-            max-width: 1200px;
-            margin: 30px auto;
-            padding: 0 20px;
+        .page-header {
+            background: linear-gradient(110deg, #123524, #275940);
+            color: white;
+            padding: 60px 8%;
         }
 
-        .intro {
+        .header-content {
+            max-width: 1150px;
+            margin: auto;
+        }
+
+        .page-label {
+            color: #b9d7b5;
+            text-transform: uppercase;
+            letter-spacing: 1.5px;
+            font-size: 13px;
+            font-weight: bold;
+            margin-bottom: 10px;
+        }
+
+        .page-header h1 {
+            font-size: 42px;
+            margin-bottom: 10px;
+        }
+
+        .page-header p {
+            max-width: 720px;
+            color: #e1eee0;
+            font-size: 16px;
+        }
+
+        main {
+            width: 86%;
+            max-width: 1150px;
+            margin: 45px auto;
+        }
+
+        .panel,
+        .status,
+        .chart-card,
+        .comparison-section {
+            background-color: white;
+            border: 1px solid #e1e8df;
+            border-radius: 12px;
+            padding: 30px;
             margin-bottom: 25px;
+            box-shadow: 0 3px 12px rgba(18, 53, 36, 0.06);
+            min-width: 0;
+            overflow: hidden;
         }
 
-        .intro h1 {
+        .panel-header,
+        .comparison-intro {
+            margin-bottom: 22px;
+        }
+
+        .panel-header h2,
+        .comparison-intro h2,
+        .comparison-intro h1 {
             color: #123524;
+            font-size: 23px;
+            margin-bottom: 6px;
         }
 
-        .status, .chart-card {
-            background: white;
-            padding: 20px;
-            border-radius: 10px;
-            margin-bottom: 20px;
-            box-shadow: 0 2px 6px rgba(0,0,0,0.08);
+        .panel-header p,
+        .comparison-intro p {
+            color: #6b7971;
+            font-size: 14px;
         }
 
-
+        .status h3,
         .chart-card h3 {
-            color: #1f5b3b;
+            color: #174c32;
+            margin-bottom: 6px;
         }
-
-       .chart-placeholder {
-    width: 100%;
-    height: 450px;
-    display: block;
-    background: white;
-    border-radius: 8px;
-}
-
-.chart-card {
-    min-width: 0;
-    overflow: hidden;
-}
-
-.chart-selector {
-    width: 100%;
-    max-width: 450px;
-    padding: 12px;
-    margin: 10px 0 20px;
-    border: 1px solid #cbd5cc;
-    border-radius: 6px;
-    font-size: 16px;
-}
 
         #apiStatus {
             font-weight: bold;
         }
 
-/* Filter styling */
-.filter-section {
-    background: #edf3ea;
-    padding: 20px;
-    border-radius: 10px;
-    margin: 20px 0;
-}
+        .chart-placeholder {
+            width: 100%;
+            min-height: 460px;
+            display: block;
+            background-color: #fafcfa;
+            border: 1px solid #e3ebe1;
+            border-radius: 8px;
+        }
 
-.filter-section h3 {
-    color: #1f5b3b;
-    margin-top: 0;
-}
+        .chart-selector {
+            width: 100%;
+            max-width: 450px;
+            padding: 12px 13px;
+            margin: 10px 0 20px;
+            border: 1px solid #cbd5cb;
+            border-radius: 6px;
+            background-color: white;
+            font-size: 15px;
+            color: #263238;
+            outline: none;
+        }
 
-.filter-grid {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
-    gap: 15px;
-}
+        .chart-selector:focus {
+            border-color: #4f805e;
+            box-shadow: 0 0 0 3px rgba(79, 128, 94, 0.12);
+        }
 
-.filter-grid label {
-    display: block;
-    font-weight: bold;
-    margin-bottom: 5px;
-}
+        .filter-section {
+            background-color: #edf3ea;
+            border: 1px solid #d7e3d4;
+            padding: 22px;
+            border-radius: 10px;
+            margin: 20px 0 24px;
+        }
 
-.filter-grid .chart-selector {
-    max-width: 100%;
-    margin-top: 0;
-    background: white;
-}
+        .filter-section h3 {
+            color: #174c32;
+            margin-bottom: 14px;
+        }
 
-#resetFilters {
-    background: #1f5b3b;
-    color: white;
-    border: none;
-    padding: 10px 20px;
-    border-radius: 6px;
-    cursor: pointer;
-    margin-top: 15px;
-}
+        .filter-grid {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 18px;
+        }
 
-#resetFilters:hover {
-    background: #123524;
-}
+        .filter-grid label,
+        .multi-pick-box label {
+            display: block;
+            font-size: 13px;
+            font-weight: bold;
+            color: #34463d;
+            margin-bottom: 7px;
+        }
 
-/* ========================================
-   EPA COMPARISON ANALYSIS STYLING
-======================================== */
+        .filter-grid .chart-selector {
+            max-width: 100%;
+            margin-top: 0;
+            margin-bottom: 0;
+            background-color: white;
+        }
 
-.comparison-section {
-    background: white;
-    padding: 25px;
-    border-radius: 12px;
-    margin-top: 35px;
-    box-shadow: 0 2px 6px rgba(0,0,0,0.08);
-}
+        .multi-pick-grid {
+            display: grid;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: 18px;
+            margin-top: 18px;
+            padding-top: 16px;
+            border-top: 1px solid #d5e2d2;
+        }
 
-.comparison-intro h1 {
-    color: #123524;
-}
+        .multi-pick-controls {
+            display: flex;
+            gap: 8px;
+            flex-wrap: wrap;
+            align-items: center;
+            margin-bottom: 10px;
+        }
 
-.comparison-intro p {
-    color: #263238;
-    margin-bottom: 25px;
-}
+        .multi-pick-select {
+            min-width: 150px;
+            flex: 1;
+            padding: 9px 12px;
+            border: 1px solid #cbd5cb;
+            border-radius: 6px;
+            background-color: white;
+            font-size: 14px;
+            color: #263238;
+        }
 
+        .chip-btn {
+            background-color: #477a55;
+            color: white;
+            border: none;
+            padding: 9px 12px;
+            border-radius: 6px;
+            font-size: 13px;
+            font-weight: bold;
+            cursor: pointer;
+        }
 
-/* =====================================
-   EPA COMPARISON CONTROLS
-===================================== */
+        .chip-btn:hover {
+            background-color: #1f5b3b;
+        }
 
-.comparison-controls {
-    background: #edf3ea;
-    padding: 20px;
-    border-radius: 10px;
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 18px;
-    align-items: end;
-}
+        .chip-btn.secondary {
+            background-color: #677d70;
+        }
 
-/* Labels */
-.comparison-controls label {
-    display: block;
-    font-weight: bold;
-    margin-bottom: 8px;
-}
+        .chip-btn.secondary:hover {
+            background-color: #485b50;
+        }
 
-/* Dropdowns */
-.comparison-controls select {
-    width: 100%;
-    padding: 12px;
-    border: 1px solid #cbd5cc;
-    border-radius: 6px;
-    background: white;
-    font-size: 15px;
-}
+        .selection-chips {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 8px;
+            min-height: 28px;
+        }
 
-/* Pollution control dropdown */
-#controlTypeContainer {
-    grid-column: 1 / -1;
-}
+        .selection-chip {
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            background-color: #1f5b3b;
+            color: white;
+            padding: 5px 11px;
+            border-radius: 999px;
+            font-size: 13px;
+            font-weight: bold;
+        }
 
-/* Dynamic comparison groups */
-#comparisonGroupContainer {
-    grid-column: 1 / -1;
-    display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 18px;
-    align-items: end;
-}
+        .selection-chip button {
+            background: transparent;
+            border: none;
+            color: #e1eee0;
+            font-size: 14px;
+            font-weight: bold;
+            cursor: pointer;
+            line-height: 1;
+            padding: 0 2px;
+        }
 
-/* Add and Remove Group buttons */
-.group-buttons {
-    grid-column: 1 / -1;
-    display: flex;
-    gap: 12px;
-    flex-wrap: wrap;
-}
+        .selection-chip button:hover {
+            color: white;
+        }
 
-.group-buttons button {
-    background: #477a55;
-    color: white;
-    border: none;
-    padding: 13px 18px;
-    border-radius: 6px;
-    cursor: pointer;
-    font-size: 15px;
-}
+        .slice-bar {
+            margin-top: 16px;
+            padding-top: 12px;
+            border-top: 1px solid #d5e2d2;
+            font-size: 13px;
+            color: #34463d;
+        }
 
-.group-buttons button:hover {
-    background: #1f5b3b;
-}
+        .top-controls-row {
+            display: grid;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: 18px;
+            margin-bottom: 12px;
+        }
 
-/* Compare Data button */
-#runComparison {
-    grid-column: 1 / -1;
-    width: 320px;
-    max-width: 100%;
-    background: #1f5b3b;
-    color: white;
-    border: none;
-    padding: 13px 18px;
-    border-radius: 6px;
-    cursor: pointer;
-    font-size: 15px;
-}
+        .top-controls-row .chart-selector {
+            max-width: 100%;
+            margin-top: 6px;
+            margin-bottom: 12px;
+        }
 
-#runComparison:hover {
-    background: #123524;
-}
+        #resetFilters,
+        #exportCSV {
+            background-color: #1f5b3b;
+            color: white;
+            border: none;
+            padding: 11px 20px;
+            border-radius: 6px;
+            font-size: 14px;
+            font-weight: bold;
+            cursor: pointer;
+        }
 
+        #resetFilters {
+            margin-top: 16px;
+        }
 
-/* =====================================
-   COMPARISON RESULTS
-===================================== */
+        #exportCSV {
+            margin-top: 18px;
+        }
 
-#comparisonResults {
-    margin-top: 30px;
-}
+        #resetFilters:hover,
+        #exportCSV:hover {
+            background-color: #123524;
+        }
 
-#comparisonResults h2 {
-    color: #123524;
-}
+        .comparison-controls {
+            background-color: #edf3ea;
+            border: 1px solid #d7e3d4;
+            padding: 22px;
+            border-radius: 10px;
+            display: grid;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: 18px;
+            align-items: end;
+        }
 
-/* Comparison summary cards */
-.comparison-summary {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
-    gap: 15px;
-    margin-top: 20px;
-}
+        .comparison-controls label {
+            display: block;
+            font-size: 13px;
+            font-weight: bold;
+            color: #34463d;
+            margin-bottom: 8px;
+        }
 
-.comparison-card {
-    background: #edf3ea;
-    padding: 18px;
-    border-radius: 8px;
-    text-align: center;
-}
+        .comparison-controls select {
+            width: 100%;
+            padding: 12px 13px;
+            border: 1px solid #cbd5cb;
+            border-radius: 6px;
+            background-color: white;
+            font-size: 15px;
+            color: #263238;
+            outline: none;
+        }
 
-.comparison-card h3 {
-    color: #1f5b3b;
-    font-size: 16px;
-}
+        .comparison-controls select:focus {
+            border-color: #4f805e;
+            box-shadow: 0 0 0 3px rgba(79, 128, 94, 0.12);
+        }
 
-.comparison-card p {
-    font-size: 22px;
-    font-weight: bold;
-    color: #123524;
-}
+        .comparison-note {
+            grid-column: 1 / -1;
+            font-size: 13px;
+            color: #34463d;
+            background-color: #f7faf6;
+            border: 1px solid #d5e2d2;
+            border-radius: 6px;
+            padding: 10px 14px;
+        }
 
-/* Comparison chart */
-#comparisonChart {
-    margin-top: 30px;
-    min-height: 350px;
-}
+        #controlTypeContainer {
+            grid-column: 1 / -1;
+        }
 
-/* Results explanation */
-.comparison-explanation {
-    background: #f6f8f5;
-    padding: 20px;
-    border-radius: 8px;
-    margin-top: 25px;
-}
+        #comparisonGroupContainer {
+            grid-column: 1 / -1;
+            display: grid;
+            grid-template-columns: repeat(3, minmax(0, 1fr));
+            gap: 18px;
+            align-items: end;
+        }
 
-.comparison-explanation h3 {
-    color: #1f5b3b;
-}
+        #comparisonGroupContainer .chart-selector {
+            max-width: 100%;
+            margin: 0;
+        }
 
-/* =====================================
-   RESPONSIVE LAYOUT
-===================================== */
+        .group-buttons {
+            grid-column: 1 / -1;
+            display: flex;
+            gap: 12px;
+            flex-wrap: wrap;
+        }
 
-@media (max-width: 650px) {
+        .group-buttons button {
+            background-color: #477a55;
+            color: white;
+            border: none;
+            padding: 11px 18px;
+            border-radius: 6px;
+            cursor: pointer;
+            font-size: 14px;
+            font-weight: bold;
+        }
 
-    .comparison-controls {
-        grid-template-columns: 1fr;
-    }
+        .group-buttons button:hover {
+            background-color: #1f5b3b;
+        }
 
-    #comparisonGroupContainer {
-        grid-template-columns: 1fr;
-    }
+        #runComparison {
+            grid-column: 1 / -1;
+            width: 320px;
+            max-width: 100%;
+            background-color: #1f5b3b;
+            color: white;
+            border: none;
+            padding: 13px 22px;
+            border-radius: 6px;
+            cursor: pointer;
+            font-size: 15px;
+            font-weight: bold;
+        }
 
-    #runComparison {
-        width: 100%;
-    }
-}
+        #runComparison:hover {
+            background-color: #123524;
+        }
 
-#exportCSV {
-    background: #1f5b3b;
-    color: white;
-    border: none;
-    padding: 12px 20px;
-    border-radius: 6px;
-    cursor: pointer;
-    margin-top: 15px;
-    font-size: 15px;
-}
+        #comparisonResults {
+            margin-top: 28px;
+        }
 
-#exportCSV:hover {
-    background: #123524;
-}
+        #comparisonResults h2 {
+            color: #123524;
+            font-size: 21px;
+            margin-bottom: 8px;
+        }
 
-#comparisonGroupContainer {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
-    gap: 15px;
-}
+        .comparison-summary {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+            gap: 16px;
+            margin-top: 20px;
+            margin-bottom: 18px;
+        }
 
-.group-buttons {
-    display: flex;
-    gap: 10px;
-    margin-top: 10px;
-}
+        .comparison-card {
+            background-color: #edf3ea;
+            border: 1px solid #d7e3d4;
+            padding: 18px;
+            border-radius: 10px;
+            text-align: center;
+        }
 
-.group-buttons button {
-    padding: 12px 18px;
-    border: none;
-    border-radius: 6px;
-    background: #477a55;
-    color: white;
-    cursor: pointer;
-    font-size: 15px;
-}
+        .comparison-card h3 {
+            color: #174c32;
+            font-size: 15px;
+            margin-bottom: 8px;
+        }
 
-.group-buttons button:hover {
-    background: #123524;
-}
+        .comparison-card p {
+            font-size: 18px;
+            font-weight: bold;
+            color: #123524;
+        }
+
+        #comparisonChart {
+            margin-top: 24px;
+            min-height: 350px;
+        }
+
+        .comparison-explanation {
+            background-color: #f6f8f5;
+            border: 1px solid #e1e8df;
+            padding: 20px;
+            border-radius: 10px;
+            margin-top: 24px;
+        }
+
+        .comparison-explanation h3 {
+            color: #174c32;
+            margin-bottom: 6px;
+        }
+
+        footer {
+            background-color: #0d2b1c;
+            color: #d7e4da;
+            padding: 30px 8%;
+            margin-top: 60px;
+        }
+
+        .footer-content {
+            max-width: 1150px;
+            margin: auto;
+            display: flex;
+            justify-content: space-between;
+            gap: 20px;
+        }
+
+        footer strong {
+            color: white;
+        }
+
+        footer p {
+            font-size: 14px;
+        }
+
+        @media (max-width: 850px) {
+            .filter-grid,
+            .multi-pick-grid,
+            .top-controls-row,
+            .comparison-controls,
+            #comparisonGroupContainer {
+                grid-template-columns: 1fr;
+            }
+
+            #runComparison {
+                width: 100%;
+            }
+        }
+
+        @media (max-width: 650px) {
+            nav {
+                flex-direction: column;
+                gap: 15px;
+            }
+
+            .nav-links {
+                flex-wrap: wrap;
+                justify-content: center;
+                gap: 15px;
+            }
+
+            .page-header h1 {
+                font-size: 34px;
+            }
+
+            main {
+                width: 92%;
+            }
+
+            .footer-content {
+                flex-direction: column;
+            }
+        }
     </style>
 </head>
 
 <body>
 
     <nav>
-        <h2>EPA Data</h2>
+        <div class="logo">EPA Data</div>
 
         <div class="nav-links">
             <a href="{{ url_for('home') }}">Home</a>
@@ -389,22 +565,25 @@
             <a href="{{ url_for('explorer') }}">Data Explorer</a>
             <a href="{{ url_for('upload') }}">Upload Data</a>
             <a href="{{ url_for('facility') }}">Facility Details</a>
-             <a href="{{ url_for('analysis') }}">Analysis</a>
-             <a href="{{ url_for('prediction') }}">Prediction</a>
+            <a href="{{ url_for('analysis') }}">Analysis</a>
+            <a href="{{ url_for('prediction') }}">Prediction</a>
             <a href="{{ url_for('visualization') }}">Visualizations</a>
             <a href="{{ url_for('download') }}">Download</a>
         </div>
     </nav>
 
-    <main class="container">
-
-        <section class="intro">
+    <header class="page-header">
+        <div class="header-content">
+            <div class="page-label">Visual Analytics &amp; Comparisons</div>
             <h1>Interactive Visualization Dashboard</h1>
             <p>
-                Explore EPA emissions, electricity generation, facility
+                Explore EPA emissions, electricity generation, multi-year &amp; multi-state
                 comparisons, and environmental trends through interactive charts.
             </p>
-        </section>
+        </div>
+    </header>
+
+    <main>
 
         <section class="status">
             <h3>Database Connection</h3>
@@ -412,1893 +591,1528 @@
             <p id="recordCount"></p>
         </section>
 
-       
-<section class="chart-card">
+        <section class="chart-card">
+            <div class="panel-header">
+                <h2>Interactive Data Visualizations</h2>
+                <p>Filter records by year, state, or fuel type, add states and years to compare, and choose a chart view.</p>
+            </div>
 
-    <h2>Interactive Data Visualizations</h2>
+            <div class="filter-section">
+                <h3>Filter &amp; Compare Data</h3>
 
-<div class="filter-section">
+                <div class="filter-grid">
+                    <div>
+                        <label for="yearFilter">Single Year Slice</label>
+                        <select id="yearFilter" class="chart-selector">
+                            <option value="all">All Years</option>
+                        </select>
+                    </div>
 
-    <h3>Filter Emissions Data</h3>
+                    <div>
+                        <label for="stateFilter">Single State Slice</label>
+                        <select id="stateFilter" class="chart-selector">
+                            <option value="all">All States</option>
+                        </select>
+                    </div>
 
-    <div class="filter-grid">
+                    <div>
+                        <label for="fuelFilter">Fuel Type</label>
+                        <select id="fuelFilter" class="chart-selector">
+                            <option value="all">All Fuel Types</option>
+                        </select>
+                    </div>
+                </div>
 
-        <div>
-            <label for="yearFilter">Reporting Year</label>
-            <select id="yearFilter" class="chart-selector">
-                <option value="all">All Years</option>
-            </select>
-        </div>
+                <div class="multi-pick-grid">
+                    <div class="multi-pick-box">
+                        <label for="addStatePicker">Compare Multiple States</label>
+                        <div class="multi-pick-controls">
+                            <select id="addStatePicker" class="multi-pick-select">
+                                <option value="">Choose a state...</option>
+                            </select>
+                            <button type="button" id="addStateBtn" class="chip-btn">+ Add State</button>
+                            <button type="button" id="clearStatesBtn" class="chip-btn secondary">Clear</button>
+                        </div>
+                        <div id="selectedStateChips" class="selection-chips"></div>
+                    </div>
 
-        <div>
-            <label for="stateFilter">State</label>
-            <select id="stateFilter" class="chart-selector">
-                <option value="all">All States</option>
-            </select>
-        </div>
+                    <div class="multi-pick-box">
+                        <label for="addYearPicker">Compare Multiple Years</label>
+                        <div class="multi-pick-controls">
+                            <select id="addYearPicker" class="multi-pick-select">
+                                <option value="">Choose a year...</option>
+                            </select>
+                            <button type="button" id="addYearBtn" class="chip-btn">+ Add Year</button>
+                            <button type="button" id="clearYearsBtn" class="chip-btn secondary">Clear</button>
+                        </div>
+                        <div id="selectedYearChips" class="selection-chips"></div>
+                    </div>
+                </div>
 
-        <div>
-            <label for="fuelFilter">Fuel Type</label>
-            <select id="fuelFilter" class="chart-selector">
-                <option value="all">All Fuel Types</option>
-            </select>
-        </div>
+                <div class="slice-bar" id="activeSliceSummary">
+                    <strong>Active Dataset Slice:</strong> All Years • All States • All Fuel Types
+                </div>
 
-    </div>
+                <button type="button" id="resetFilters">
+                    Reset Filters
+                </button>
+            </div>
 
-    <button type="button" id="resetFilters">
-        Reset Filters
-    </button>
+            <div class="top-controls-row">
+                <div>
+                    <label for="chartSelector">
+                        <strong>Choose a Visualization:</strong>
+                    </label>
+                    <select id="chartSelector" class="chart-selector">
+                        <option value="trend">Emissions Over Time</option>
+                        <option value="state">State Emissions Comparison</option>
+                        <option value="fuel">Fuel Type Comparison</option>
+                        <option value="histogram">Emissions Distribution</option>
+                        <option value="box">Emissions Box Plot</option>
+                        <option value="scatter">Gross Load vs. Emissions</option>
+                        <option value="heatmap">Emissions Correlation Heatmap</option>
+                        <option value="ranking">Facility Emissions Rankings</option>
+                        <option value="map">Facility Locations Map</option>
+                    </select>
+                </div>
 
-</div>
+                <div>
+                    <label for="topMetricSelector">
+                        <strong>Metric to Display:</strong>
+                    </label>
+                    <select id="topMetricSelector" class="chart-selector">
+                        <option value="co2_mass_short_tons">CO2 Emissions (Short Tons)</option>
+                        <option value="so2_mass_short_tons">SO2 Emissions (Short Tons)</option>
+                        <option value="nox_mass_short_tons">NOx Emissions (Short Tons)</option>
+                        <option value="gross_load_mwh">Gross Load (MWh)</option>
+                        <option value="heat_input_mmbtu">Heat Input (mmBtu)</option>
+                    </select>
+                </div>
+            </div>
 
-    <p>
-        Select a visualization below to explore different aspects
-        of EPA emissions and facility data.
-    </p>
+            <div id="chartDisplay" class="chart-placeholder">
+                <p style="padding: 24px; color: #68766d;">Your visualization will appear here.</p>
+            </div>
 
-    <label for="chartSelector">
-        <strong>Choose a Visualization:</strong>
-    </label>
+            <button type="button" id="exportCSV">
+                Export Data (CSV)
+            </button>
+        </section>
 
-    <select id="chartSelector" class="chart-selector">
-        <option value="trend">Emissions Over Time</option>
-        <option value="state">State Emissions Comparison</option>
-        <option value="fuel">Fuel Type Comparison</option>
-        <option value="histogram">Emissions Distribution</option>
-        <option value="box">Emissions Box Plot</option>
-        <option value="scatter">Gross Load vs. Emissions</option>
-        <option value="heatmap">Emissions Correlation Heatmap</option>
-        <option value="ranking">Facility Emissions Rankings</option>
-        <option value="map">Facility Locations Map</option>
-    </select>
+        <section class="comparison-section">
+            <div class="comparison-intro">
+                <h2>EPA Comparison Analysis</h2>
+                <p>
+                    Compare facilities, generating units, states, fuel types,
+                    pollution controls, and reporting periods with statistical testing.
+                </p>
+            </div>
 
-    <div id="chartDisplay" class="chart-placeholder">
-        Your visualization will appear here.
-    </div>
-<button type="button" id="exportCSV">
-    Export Data (CSV)
-</button>
-</section>
+            <div class="comparison-controls">
+                <div>
+                    <label for="comparisonCategory">
+                        What would you like to compare?
+                    </label>
 
-<!-- ===================================== -->
-<!-- EPA COMPARISON ANALYSIS SECTION       -->
-<!-- ===================================== -->
+                    <select id="comparisonCategory">
+                        <option value="state">States</option>
+                        <option value="year">Reporting Periods</option>
+                        <option value="facility">Facilities</option>
+                        <option value="unit">Generating Units</option>
+                        <option value="fuel">Fuel Types</option>
+                        <option value="unitType">Unit Types</option>
+                        <option value="control">Pollution Controls</option>
+                    </select>
+                </div>
 
-<section class="comparison-section">
+                <div>
+                    <label for="comparisonMetric">
+                        Select a measurement
+                    </label>
 
-    <div class="comparison-intro">
-        <h1>EPA Comparison Analysis</h1>
+                    <select id="comparisonMetric">
+                        <option value="co2_mass_short_tons">CO2 Emissions</option>
+                        <option value="so2_mass_short_tons">SO2 Emissions</option>
+                        <option value="nox_mass_short_tons">NOx Emissions</option>
+                        <option value="gross_load_mwh">Gross Load</option>
+                        <option value="co2_intensity">CO2 Emissions per MWh</option>
+                        <option value="so2_intensity">SO2 Emissions per MWh</option>
+                        <option value="nox_intensity">NOx Emissions per MWh</option>
+                    </select>
+                </div>
 
-        <p>
-            Compare facilities, generating units, states, fuel types,
-            pollution controls, and reporting periods.
-        </p>
-    </div>
+                <div class="comparison-note">
+                    <strong>Comparison Characteristics:</strong> Intensity metrics divide mass emissions by positive gross load (MWh). Significance uses Welch's t-test for 2 groups and One-Way ANOVA for 3 or more groups.
+                </div>
 
-    <!-- Comparison Controls -->
-    <div class="comparison-controls">
+                <div id="controlTypeContainer" style="display: none;">
+                    <label for="controlType">Pollution Control</label>
 
-        <div>
-            <label for="comparisonCategory">
-                What would you like to compare?
-            </label>
+                    <select id="controlType">
+                        <option value="so2_controls">SO2 Control</option>
+                        <option value="nox_controls">NOx Control</option>
+                        <option value="pm_controls">Particulate Matter Control</option>
+                    </select>
+                </div>
 
-            <select id="comparisonCategory">
-                <option value="facility">Facilities</option>
-                <option value="unit">Generating Units</option>
-                <option value="state">States</option>
-                <option value="fuel">Fuel Types</option>
-                <option value="unitType">Unit Types</option>
-                <option value="control">Pollution Controls</option>
-                <option value="year">Reporting Periods</option>
-            </select>
-        </div>
+                <div id="comparisonGroupContainer"></div>
 
-        <div>
-            <label for="comparisonMetric">
-                Select a measurement
-            </label>
+                <div class="group-buttons">
+                    <button type="button" id="addGroup">
+                        + Add Group
+                    </button>
 
-            <select id="comparisonMetric">
-                <option value="co2_mass_short_tons">CO2 Emissions</option>
-                <option value="so2_mass_short_tons">SO2 Emissions</option>
-                <option value="nox_mass_short_tons">NOx Emissions</option>
-                <option value="gross_load_mwh">Gross Load</option>
-                <option value="co2_intensity"> CO2 Emissions per MWh</option>
-                <option value="so2_intensity">SO2 Emissions per MWh</option>
-                <option value="nox_intensity"> NOx Emissions per MWh</option>
-            </select>
-        </div>
+                    <button type="button" id="removeGroup">
+                        - Remove Group
+                    </button>
+                </div>
 
-<div id="controlTypeContainer" style="display: none;">
-    <label for="controlType">Pollution Control</label>
+                <button type="button" id="runComparison">
+                    Compare Data
+                </button>
+            </div>
 
-    <select id="controlType">
-        <option value="so2_controls">SO2 Control</option>
-        <option value="nox_controls">NOx Control</option>
-        <option value="pm_controls">Particulate Matter Control</option>
-    </select>
-</div>
+            <div id="comparisonResults">
+                <h2>Comparison Results</h2>
 
-       <!-- Dynamic Comparison Groups -->
-<div id="comparisonGroupContainer"></div>
+                <p id="comparisonMessage">
+                    Select two groups and a measurement to begin comparing data.
+                </p>
 
-<div class="group-buttons">
-    <button type="button" id="addGroup">
-        + Add Group
-    </button>
+                <div id="comparisonSummary" class="comparison-summary"></div>
+                <div class="comparison-card">
+                    <h3>Statistical Significance</h3>
+                    <p id="significanceResult">
+                        Run a comparison to see results.
+                    </p>
+                </div>
 
-    <button type="button" id="removeGroup">
-        - Remove Group
-    </button>
-</div>
-
-<button type="button" id="runComparison">
-    Compare Data
-</button>
-
-      
-
-    </div>
-
-    <!-- Comparison Summary -->
-    <div id="comparisonResults">
-
-        <h2>Comparison Results</h2>
-
-        <p id="comparisonMessage">
-            Select two groups and a measurement to begin comparing data.
-        </p>
-
-       <div id="comparisonSummary"
-     class="comparison-summary">
-</div>
-<div class="comparison-card">
-    <h3>Statistical Significance</h3>
-    <p id="significanceResult">
-        Run a comparison to see results.
-    </p>
-</div>
-
-<div id="comparisonChart"></div>
-        <div class="comparison-explanation">
-            <h3>Understanding the Results</h3>
-            <p id="comparisonInterpretation">
-                Your comparison interpretation will appear here.
-            </p>
-        </div>
-
-    </div>
-
-</section>
+                <div id="comparisonChart"></div>
+                <div class="comparison-explanation">
+                    <h3>Understanding the Results</h3>
+                    <p id="comparisonInterpretation">
+                        Your comparison interpretation will appear here.
+                    </p>
+                </div>
+            </div>
+        </section>
 
     </main>
 
+    <footer>
+        <div class="footer-content">
+            <p><strong>EPA Data</strong><br>Data Management, Evaluation, and Visualization System</p>
+            <p>Environmental &amp; Power-Sector Data</p>
+        </div>
+    </footer>
+
     <script>
         let visualizationData = [];
+        let filteredVisualizationData = [];
+        let selectedStates = [];
+        let selectedYears = [];
+        let comparisonGroupCount = 2;
+        let comparisonOptions = [];
 
+        const METRIC_META = {
+            co2_mass_short_tons: { label: "CO2 Emissions (Short Tons)", unit: "short tons" },
+            so2_mass_short_tons: { label: "SO2 Emissions (Short Tons)", unit: "short tons" },
+            nox_mass_short_tons: { label: "NOx Emissions (Short Tons)", unit: "short tons" },
+            gross_load_mwh: { label: "Gross Load (MWh)", unit: "MWh" },
+            heat_input_mmbtu: { label: "Heat Input (mmBtu)", unit: "mmBtu" }
+        };
 
-// ========================================
-// COMPARISON DROPDOWN OPTIONS
-// ========================================
+        const STATE_PALETTE = ["#1f5b3b", "#2d7a9c", "#b86b19", "#7a3e8a", "#c0392b", "#477a55", "#345995", "#9c6615"];
 
+        function getActiveMetricField() {
+            return document.getElementById("topMetricSelector").value || "co2_mass_short_tons";
+        }
 
-let comparisonGroupCount = 2;
-let comparisonOptions = [];
+        function getActiveMetricLabel() {
+            const field = getActiveMetricField();
+            return METRIC_META[field] ? METRIC_META[field].label : field;
+        }
 
-function renderComparisonGroups() {
-    const container = document.getElementById(
-        "comparisonGroupContainer"
-    );
+        function getActiveMetricUnit() {
+            const field = getActiveMetricField();
+            return METRIC_META[field] ? METRIC_META[field].unit : "";
+        }
 
-    container.innerHTML = "";
+        function renderChips(containerId, items, emptyText, onRemove) {
+            const container = document.getElementById(containerId);
+            container.innerHTML = "";
 
-    for (let i = 0; i < comparisonGroupCount; i++) {
-        const wrapper = document.createElement("div");
+            if (!items.length) {
+                container.innerHTML = `<span style="font-size: 13px; color: #5b6b62;">${emptyText}</span>`;
+                return;
+            }
 
-        const label = document.createElement("label");
-        label.textContent = `Group ${String.fromCharCode(65 + i)}`;
+            items.forEach(item => {
+                const chip = document.createElement("span");
+                chip.className = "selection-chip";
 
-        const select = document.createElement("select");
-        select.id = `comparisonGroup${i}`;
-        select.className = "chart-selector";
+                const text = document.createElement("span");
+                text.textContent = item;
 
-        const placeholder = new Option(
-            `Select Group ${String.fromCharCode(65 + i)}`,
-            ""
-        );
+                const removeBtn = document.createElement("button");
+                removeBtn.type = "button";
+                removeBtn.setAttribute("aria-label", `Remove ${item}`);
+                removeBtn.textContent = "×";
+                removeBtn.addEventListener("click", () => onRemove(item));
 
-        select.add(placeholder);
+                chip.appendChild(text);
+                chip.appendChild(removeBtn);
+                container.appendChild(chip);
+            });
+        }
 
-        comparisonOptions.forEach(option => {
-            select.add(
-                new Option(option.label, option.value)
+        function renderSelectedStateChips() {
+            renderChips(
+                "selectedStateChips",
+                selectedStates,
+                "No multi-state list active (using single-state filter or all states).",
+                st => {
+                    selectedStates = selectedStates.filter(item => item !== st);
+                    renderSelectedStateChips();
+                    applyVisualizationFilters();
+                }
             );
-        });
-
-        wrapper.appendChild(label);
-        wrapper.appendChild(select);
-
-        container.appendChild(wrapper);
-    }
-}
-
-function populateComparisonOptions() {
-
-    const category = document.getElementById(
-        "comparisonCategory"
-    ).value;
-
-    const controlContainer = document.getElementById(
-        "controlTypeContainer"
-    );
-
-    controlContainer.style.display =
-        category === "control" ? "block" : "none";
-
-    let options = [];
-
-    if (category === "facility") {
-
-        const facilities = {};
-
-        visualizationData.forEach(record => {
-            if (record.facility_id && record.facility_name) {
-                facilities[record.facility_id] =
-                    record.facility_name;
-            }
-        });
-
-        options = Object.entries(facilities).map(([value, label]) => ({
-            value: String(value),
-            label
-        }));
-    }
-
-    else if (category === "unit") {
-
-        const units = {};
-
-        visualizationData.forEach(record => {
-            if (
-                record.facility_id &&
-                record.unit_id !== null &&
-                record.unit_id !== undefined
-            ) {
-                const key =
-                    `${record.facility_id}::${record.unit_id}`;
-
-                units[key] =
-                    `${record.facility_name || "Facility"} - Unit ${record.unit_id}`;
-            }
-        });
-
-        options = Object.entries(units).map(([value, label]) => ({
-            value,
-            label
-        }));
-    }
-
-    else if (category === "state") {
-
-        options = [...new Set(
-            visualizationData.map(r => r.state).filter(Boolean)
-        )].sort().map(value => ({ value, label: value }));
-    }
-
-    else if (category === "fuel") {
-
-        options = [...new Set(
-            visualizationData.map(r => r.primary_fuel_type).filter(Boolean)
-        )].sort().map(value => ({ value, label: value }));
-    }
-
-    else if (category === "unitType") {
-
-        options = [...new Set(
-            visualizationData.map(r => r.unit_type).filter(Boolean)
-        )].sort().map(value => ({ value, label: value }));
-    }
-
-    else if (category === "year") {
-
-        options = [...new Set(
-            visualizationData.map(r => r.reporting_year)
-                .filter(v => v !== null && v !== undefined)
-        )].sort((a, b) => Number(a) - Number(b))
-          .map(value => ({
-              value: String(value),
-              label: String(value)
-          }));
-    }
-
-    else if (category === "control") {
-
-        options = [
-            { value: "with", label: "Units With Control" },
-            { value: "without", label: "Units Without Control" }
-        ];
-    }
-
-    comparisonOptions = options;
-    comparisonGroupCount = 2;
-
-    renderComparisonGroups();
-}
-
-
-// ========================================
-// RUN EPA DATA COMPARISON
-// ========================================
-
-
-function runDataComparison() {
-
-    const category = document.getElementById(
-        "comparisonCategory"
-    ).value;
-
-    const metric = document.getElementById(
-        "comparisonMetric"
-    ).value;
-
-    const controlType = document.getElementById(
-        "controlType"
-    ).value;
-
-    const message = document.getElementById(
-        "comparisonMessage"
-    );
-
-    const selectedGroups = [];
-
-    for (let i = 0; i < comparisonGroupCount; i++) {
-
-        const value = document.getElementById(
-            `comparisonGroup${i}`
-        ).value;
-
-        if (!value) {
-            message.textContent =
-                "Please select a group for every dropdown.";
-            return;
         }
 
-        if (selectedGroups.includes(value)) {
-            message.textContent =
-                "Please select different groups.";
-            return;
+        function renderSelectedYearChips() {
+            renderChips(
+                "selectedYearChips",
+                selectedYears,
+                "No multi-year list active (using single-year filter or all years).",
+                yr => {
+                    selectedYears = selectedYears.filter(item => item !== yr);
+                    renderSelectedYearChips();
+                    applyVisualizationFilters();
+                }
+            );
         }
 
-        selectedGroups.push(value);
-    }
-
-    const categoryFields = {
-        facility: "facility_id",
-        state: "state",
-        fuel: "primary_fuel_type",
-        unitType: "unit_type",
-        year: "reporting_year"
-    };
-
-    function getGroupRecords(selectedGroup) {
-
-        return visualizationData.filter(record => {
-
-            if (category === "control") {
-
-                const value = record[controlType];
-
-                const hasControl =
-                    value !== null &&
-                    value !== undefined &&
-                    !["", "no", "none", "n/a", "false", "0"]
-                        .includes(String(value).trim().toLowerCase());
-
-                return selectedGroup === "with"
-                    ? hasControl
-                    : !hasControl;
+        function renderComparisonGroups(preserveValues = true) {
+            const previousValues = [];
+            if (preserveValues) {
+                for (let i = 0; i < comparisonGroupCount; i++) {
+                    const el = document.getElementById(`comparisonGroup${i}`);
+                    previousValues.push(el ? el.value : "");
+                }
             }
 
-            if (category === "unit") {
+            const container = document.getElementById("comparisonGroupContainer");
+            container.innerHTML = "";
 
-                const unitKey =
-                    `${record.facility_id}::${record.unit_id}`;
+            for (let i = 0; i < comparisonGroupCount; i++) {
+                const wrapper = document.createElement("div");
 
-                return unitKey === selectedGroup;
-            }
+                const label = document.createElement("label");
+                label.textContent = `Group ${String.fromCharCode(65 + i)}`;
 
-            const field = categoryFields[category];
+                const select = document.createElement("select");
+                select.id = `comparisonGroup${i}`;
+                select.className = "chart-selector";
 
-            return field &&
-                String(record[field]) === selectedGroup;
-        });
-    }
+                const placeholder = new Option(`Select Group ${String.fromCharCode(65 + i)}`, "");
+                select.add(placeholder);
 
-    function calculateStatistics(records) {
+                comparisonOptions.forEach(option => {
+                    select.add(new Option(option.label, option.value));
+                });
 
-        const values = records.map(record => {
-
-            if (metric.includes("intensity")) {
-
-                const emissions = Number(
-                    metric === "co2_intensity"
-                        ? record.co2_mass_short_tons
-                        : metric === "so2_intensity"
-                            ? record.so2_mass_short_tons
-                            : record.nox_mass_short_tons
-                );
-
-                const load = Number(record.gross_load_mwh);
-
-                if (
-                    record.gross_load_mwh === null ||
-                    record.gross_load_mwh === "" ||
-                    !Number.isFinite(emissions) ||
-                    !Number.isFinite(load) ||
-                    load <= 0
-                ) {
-                    return null;
+                if (preserveValues && previousValues[i]) {
+                    const exists = comparisonOptions.some(opt => opt.value === previousValues[i]);
+                    if (exists) {
+                        select.value = previousValues[i];
+                    }
                 }
 
-                return emissions / load;
+                wrapper.appendChild(label);
+                wrapper.appendChild(select);
+                container.appendChild(wrapper);
+            }
+        }
+
+        function populateComparisonOptions() {
+            const category = document.getElementById("comparisonCategory").value;
+            const controlContainer = document.getElementById("controlTypeContainer");
+            controlContainer.style.display = category === "control" ? "block" : "none";
+
+            let options = [];
+
+            if (category === "facility") {
+                const facilities = {};
+                visualizationData.forEach(record => {
+                    if (record.facility_id && record.facility_name) {
+                        facilities[record.facility_id] = record.state
+                            ? `${record.facility_name} (${record.state})`
+                            : record.facility_name;
+                    }
+                });
+                options = Object.entries(facilities).map(([value, label]) => ({
+                    value: String(value),
+                    label
+                }));
+            } else if (category === "unit") {
+                const units = {};
+                visualizationData.forEach(record => {
+                    if (record.facility_id && record.unit_id !== null && record.unit_id !== undefined) {
+                        const key = `${record.facility_id}::${record.unit_id}`;
+                        units[key] = `${record.facility_name || "Facility"} - Unit ${record.unit_id}`;
+                    }
+                });
+                options = Object.entries(units).map(([value, label]) => ({ value, label }));
+            } else if (category === "state") {
+                options = [...new Set(visualizationData.map(r => r.state).filter(Boolean))]
+                    .sort()
+                    .map(value => ({ value, label: value }));
+            } else if (category === "fuel") {
+                options = [...new Set(visualizationData.map(r => r.primary_fuel_type).filter(Boolean))]
+                    .sort()
+                    .map(value => ({ value, label: value }));
+            } else if (category === "unitType") {
+                options = [...new Set(visualizationData.map(r => r.unit_type).filter(Boolean))]
+                    .sort()
+                    .map(value => ({ value, label: value }));
+            } else if (category === "year") {
+                options = [...new Set(
+                    visualizationData.map(r => r.reporting_year).filter(v => v !== null && v !== undefined)
+                )]
+                    .sort((a, b) => Number(a) - Number(b))
+                    .map(value => ({ value: String(value), label: String(value) }));
+            } else if (category === "control") {
+                options = [
+                    { value: "with", label: "Units With Control" },
+                    { value: "without", label: "Units Without Control" }
+                ];
             }
 
-            return record[metric];
-        })
-        .filter(value =>
-            value !== null &&
-            value !== undefined &&
-            value !== ""
-        )
-        .map(Number)
-        .filter(Number.isFinite);
-
-        if (!values.length) return null;
-
-        const sorted = [...values].sort((a, b) => a - b);
-
-        const total = values.reduce((a, b) => a + b, 0);
-        const mean = total / values.length;
-
-        const middle = Math.floor(sorted.length / 2);
-
-        const median = sorted.length % 2 === 0
-            ? (sorted[middle - 1] + sorted[middle]) / 2
-            : sorted[middle];
-
-        const variance = values.length > 1
-            ? values.reduce(
-                (sum, value) => sum + Math.pow(value - mean, 2), 0
-              ) / (values.length - 1)
-            : null;
-
-        return {
-            count: values.length,
-            total,
-            mean,
-            median,
-            minimum: sorted[0],
-            maximum: sorted[sorted.length - 1],
-            variance
-        };
-    }
-
-    const results = selectedGroups.map((group, index) => {
-
-        const records = getGroupRecords(group);
-
-        return {
-            name: `Group ${String.fromCharCode(65 + index)}`,
-            value: group,
-            stats: calculateStatistics(records)
-        };
-    });
-
-    if (results.some(result => !result.stats)) {
-        message.textContent =
-            "One or more groups have no valid numeric measurements.";
-        return;
-    }
-
-    const decimalPlaces = metric.includes("intensity") ? 6 : 2;
-
-    const format = value => value.toLocaleString(undefined, {
-        maximumFractionDigits: decimalPlaces
-    });
-
-    // Display statistics for every group
-    const summary = document.getElementById("comparisonSummary");
-    summary.innerHTML = "";
-
-    results.forEach(result => {
-
-        const card = document.createElement("div");
-        card.className = "comparison-card";
-
-        const heading = document.createElement("h3");
-        heading.textContent = result.name;
-
-        const details = document.createElement("p");
-        details.style.fontSize = "15px";
-
-        details.innerHTML = `
-            Records: ${result.stats.count}<br>
-            Average: ${format(result.stats.mean)}<br>
-            Median: ${format(result.stats.median)}<br>
-            Total: ${format(result.stats.total)}<br>
-            Minimum: ${format(result.stats.minimum)}<br>
-            Maximum: ${format(result.stats.maximum)}
-        `;
-
-        card.appendChild(heading);
-        card.appendChild(details);
-
-        summary.appendChild(card);
-    });
-
-    // Display record counts
-    message.textContent = results.map(result =>
-        `${result.name}: ${result.stats.count} records`
-    ).join(" | ");
-
-    // Calculate pairwise average differences
-    const differences = [];
-
-    for (let i = 0; i < results.length; i++) {
-        for (let j = i + 1; j < results.length; j++) {
-
-            const a = results[i];
-            const b = results[j];
-
-            const difference = a.stats.mean - b.stats.mean;
-
-            differences.push(
-                `${a.name} vs ${b.name}: ${format(Math.abs(difference))} ` +
-                `(${difference > 0 ? a.name + " is higher" :
-                  difference < 0 ? b.name + " is higher" : "Equal averages"})`
-            );
+            comparisonOptions = options;
+            renderComparisonGroups(false);
         }
-    }
 
-    const differenceCard = document.createElement("div");
-    differenceCard.className = "comparison-card";
+        function runDataComparison() {
+            const category = document.getElementById("comparisonCategory").value;
+            const metric = document.getElementById("comparisonMetric").value;
+            const controlType = document.getElementById("controlType").value;
+            const message = document.getElementById("comparisonMessage");
 
-    const differenceHeading = document.createElement("h3");
-    differenceHeading.textContent = "Pairwise Differences";
-
-    const differenceText = document.createElement("p");
-    differenceText.style.fontSize = "14px";
-    differenceText.textContent = differences.join(" | ");
-
-    differenceCard.appendChild(differenceHeading);
-    differenceCard.appendChild(differenceText);
-    summary.appendChild(differenceCard);
-
-    // Create dynamic comparison chart
-    const chartData = [{
-        x: results.map(result => result.name),
-        y: results.map(result => result.stats.mean),
-        type: "bar",
-        marker: {
-            color: ["#1f5b3b", "#477a55", "#72a77d",
-                    "#94bd91", "#b5d2ae", "#d0e4c9"]
-        },
-        text: results.map(result => format(result.stats.mean)),
-        textposition: "auto"
-    }];
-
-    const metricLabels = {
-        co2_mass_short_tons: "CO2 Emissions (Short Tons)",
-        so2_mass_short_tons: "SO2 Emissions (Short Tons)",
-        nox_mass_short_tons: "NOx Emissions (Short Tons)",
-        gross_load_mwh: "Gross Load (MWh)",
-        co2_intensity: "CO2 Emissions per MWh",
-        so2_intensity: "SO2 Emissions per MWh",
-        nox_intensity: "NOx Emissions per MWh"
-    };
-
-    const layout = {
-        title: "EPA Comparison Across Selected Groups",
-        xaxis: {
-            title: "Comparison Groups"
-        },
-        yaxis: {
-            title: metricLabels[metric] || metric
-        },
-        height: 450,
-        margin: {
-            l: 100,
-            r: 30,
-            t: 70,
-            b: 70
-        }
-    };
-
-    Plotly.newPlot("comparisonChart", chartData, layout, {
-        responsive: true
-    });
-
-  
-// Statistical Significance Testing
-const significance = document.getElementById(
-    "significanceResult"
-);
-
-const sampleSize = results.reduce(
-    (sum, result) => sum + result.stats.count, 0
-);
-
-if (results.some(result =>
-    result.stats.count < 2 ||
-    result.stats.variance === null
-)) {
-    significance.textContent =
-        "Statistical testing requires at least two valid records in every group.";
-
-} else if (results.length === 2) {
-
-    // Welch's Two-Sample T-Test
-    const a = results[0].stats;
-    const b = results[1].stats;
-
-    const varianceA = a.variance / a.count;
-    const varianceB = b.variance / b.count;
-
-    const standardError = Math.sqrt(
-        varianceA + varianceB
-    );
-
-    if (standardError === 0) {
-        significance.textContent =
-            a.mean === b.mean
-                ? "Welch's t-test: The group averages are equal."
-                : "Welch's t-test: The group averages differ, with zero within-group variation.";
-    } else {
-
-        const tStatistic =
-            (a.mean - b.mean) / standardError;
-
-        const degreesFreedom =
-            Math.pow(varianceA + varianceB, 2) /
-            (
-                Math.pow(varianceA, 2) / (a.count - 1) +
-                Math.pow(varianceB, 2) / (b.count - 1)
-            );
-
-        const pValue = 2 * (
-            1 - jStat.studentt.cdf(
-                Math.abs(tStatistic),
-                degreesFreedom
-            )
-        );
-
-        significance.textContent =
-            `Welch's t-test: t = ${tStatistic.toFixed(4)}, ` +
-            `p-value = ${pValue.toFixed(5)}. ` +
-            (pValue < 0.05
-                ? "The difference is statistically significant."
-                : "The difference is not statistically significant.");
-    }
-
-} else {
-
-    // One-Way ANOVA for 3 or more groups
-
-    const grandMean = results.reduce(
-        (sum, result) =>
-            sum + result.stats.mean * result.stats.count,
-        0
-    ) / sampleSize;
-
-    const betweenGroups = results.reduce(
-        (sum, result) =>
-            sum + result.stats.count *
-            Math.pow(result.stats.mean - grandMean, 2),
-        0
-    );
-
-    const withinGroups = results.reduce(
-        (sum, result) =>
-            sum + (result.stats.count - 1) *
-            result.stats.variance,
-        0
-    );
-
-    const dfBetween = results.length - 1;
-    const dfWithin = sampleSize - results.length;
-
-    const meanSquareBetween =
-        betweenGroups / dfBetween;
-
-    const meanSquareWithin =
-        withinGroups / dfWithin;
-
-    if (meanSquareWithin === 0) {
-
-        const pValue = betweenGroups === 0 ? 1 : 0;
-
-        significance.textContent =
-            `One-Way ANOVA: F = ${
-                betweenGroups === 0 ? "0" : "Infinity"
-            }, p-value = ${pValue.toFixed(5)}. ` +
-            (pValue < 0.05
-                ? "The group averages differ significantly."
-                : "No difference was detected.");
-
-    } else {
-
-        const fStatistic =
-            meanSquareBetween / meanSquareWithin;
-
-        const pValue = Math.max(0, Math.min(1,
-            1 - jStat.centralF.cdf(
-                fStatistic,
-                dfBetween,
-                dfWithin
-            )
-        ));
-
-        significance.textContent =
-            `One-Way ANOVA: F(${dfBetween}, ${dfWithin}) = ` +
-            `${fStatistic.toFixed(4)}, p-value = ` +
-            `${pValue.toFixed(5)}. ` +
-            (pValue < 0.05
-                ? "There is a statistically significant difference among the groups."
-                : "There is no statistically significant difference among the groups.");
-    }
-}
-
-    // Explain results
-    const highest = [...results].sort(
-        (a, b) => b.stats.mean - a.stats.mean
-    )[0];
-
-    const lowest = [...results].sort(
-        (a, b) => a.stats.mean - b.stats.mean
-    )[0];
-
-    document.getElementById(
-        "comparisonInterpretation"
-    ).textContent =
-        `${highest.name} has the highest average measurement, while ` +
-        `${lowest.name} has the lowest average measurement. ` +
-        `These comparisons describe the selected records and do not ` +
-        `establish that one group caused the differences.`;
-}
-
-// ========================================
-// CHART 1: EMISSIONS OVER TIME
-// ========================================
-
-function createEmissionsTrendChart(data) {
-
-    const yearlyEmissions = {};
-
-    data.forEach(record => {
-
-        const year = record.reporting_year;
-        const emissions = Number(record.co2_mass_short_tons);
-
-        if (year && Number.isFinite(emissions)) {
-
-            if (!yearlyEmissions[year]) {
-                yearlyEmissions[year] = 0;
+            const selectedGroups = [];
+            for (let i = 0; i < comparisonGroupCount; i++) {
+                const value = document.getElementById(`comparisonGroup${i}`).value;
+                if (!value) {
+                    message.textContent = "Please select a group for every dropdown.";
+                    return;
+                }
+                if (selectedGroups.includes(value)) {
+                    message.textContent = "Please select different groups.";
+                    return;
+                }
+                selectedGroups.push(value);
             }
 
-            yearlyEmissions[year] += emissions;
-        }
-    });
+            const categoryFields = {
+                facility: "facility_id",
+                state: "state",
+                fuel: "primary_fuel_type",
+                unitType: "unit_type",
+                year: "reporting_year"
+            };
 
-    const years = Object.keys(yearlyEmissions).sort(
-        (a, b) => Number(a) - Number(b)
-    );
+            function getGroupRecords(selectedGroup) {
+                return visualizationData.filter(record => {
+                    if (category === "control") {
+                        const value = record[controlType];
+                        const hasControl =
+                            value !== null &&
+                            value !== undefined &&
+                            !["", "no", "none", "n/a", "false", "0"].includes(String(value).trim().toLowerCase());
+                        return selectedGroup === "with" ? hasControl : !hasControl;
+                    }
 
-    const emissions = years.map(year => yearlyEmissions[year]);
+                    if (category === "unit") {
+                        const unitKey = `${record.facility_id}::${record.unit_id}`;
+                        return unitKey === selectedGroup;
+                    }
 
-    const chartData = [{
-        x: years,
-        y: emissions,
-        type: "scatter",
-        mode: "lines+markers",
-        name: "CO2 Emissions",
-        line: {
-            color: "#1f5b3b",
-            width: 3
-        },
-        marker: {
-            size: 8
-        }
-    }];
-
-    const layout = {
-        title: "CO2 Emissions Over Time",
-        xaxis: {
-            title: "Reporting Year"
-        },
-        yaxis: {
-            title: "CO2 Emissions (Short Tons)"
-        },
-        hovermode: "closest",
-        autosize: true,
-        height: 450
-    };
-
-   document.getElementById("chartDisplay").innerHTML = "";
-
-
-
-Plotly.newPlot("chartDisplay", chartData, layout, {
-    responsive: true
-});
-}
-
-
-// ========================================
-// CHART 2: STATE EMISSIONS COMPARISON
-// ========================================
-
-function createStateComparisonChart(data) {
-
-    const stateEmissions = {};
-
-    data.forEach(record => {
-
-        const state = record.state;
-        const emissions = Number(record.co2_mass_short_tons);
-
-        if (state && Number.isFinite(emissions)) {
-
-            if (!stateEmissions[state]) {
-                stateEmissions[state] = 0;
+                    const field = categoryFields[category];
+                    return field && String(record[field]) === selectedGroup;
+                });
             }
 
-            stateEmissions[state] += emissions;
-        }
-    });
+            function calculateStatistics(records) {
+                const values = records.map(record => {
+                    if (metric.includes("intensity")) {
+                        const emissions = Number(
+                            metric === "co2_intensity"
+                                ? record.co2_mass_short_tons
+                                : metric === "so2_intensity"
+                                    ? record.so2_mass_short_tons
+                                    : record.nox_mass_short_tons
+                        );
+                        const load = Number(record.gross_load_mwh);
 
-    const sortedStates = Object.entries(stateEmissions)
-        .sort((a, b) => b[1] - a[1]);
+                        if (
+                            record.gross_load_mwh === null ||
+                            record.gross_load_mwh === "" ||
+                            !Number.isFinite(emissions) ||
+                            !Number.isFinite(load) ||
+                            load <= 0
+                        ) {
+                            return null;
+                        }
+                        return emissions / load;
+                    }
+                    return record[metric];
+                })
+                .filter(value => value !== null && value !== undefined && value !== "")
+                .map(Number)
+                .filter(Number.isFinite);
 
-    const states = sortedStates.map(item => item[0]);
-    const emissions = sortedStates.map(item => item[1]);
+                if (!values.length) return null;
 
-    const chartData = [{
-        x: states,
-        y: emissions,
-        type: "bar",
-        marker: {
-            color: "#1f5b3b"
-        },
-        name: "CO2 Emissions",
-        hovertemplate:
-            "State: %{x}<br>" +
-            "CO2 Emissions: %{y:,.2f} short tons" +
-            "<extra></extra>"
-    }];
+                const sorted = [...values].sort((a, b) => a - b);
+                const total = values.reduce((a, b) => a + b, 0);
+                const mean = total / values.length;
+                const middle = Math.floor(sorted.length / 2);
 
-    const layout = {
-        title: "CO2 Emissions by State",
-        xaxis: {
-            title: "State"
-        },
-        yaxis: {
-            title: "CO2 Emissions (Short Tons)",
-            automargin: true
-        },
-        height: 450,
-        margin: {
-            b: 100,
-            l: 90,
-            t: 60,
-            r: 30
-        }
-    };
+                const median = sorted.length % 2 === 0
+                    ? (sorted[middle - 1] + sorted[middle]) / 2
+                    : sorted[middle];
 
-  document.getElementById("chartDisplay").innerHTML = "";
+                const variance = values.length > 1
+                    ? values.reduce((sum, value) => sum + Math.pow(value - mean, 2), 0) / (values.length - 1)
+                    : null;
 
-Plotly.newPlot("chartDisplay", chartData, layout, {
-    responsive: true
-});
-}
-
- // ========================================
- // CHART 3: FUEL TYPE COMPARISON
- // ========================================
-
-
-function createFuelComparisonChart(data) {
-
-    // Store emissions totals by fuel type
-    const fuelEmissions = {};
-
-    data.forEach(record => {
-
-        const fuel = record.primary_fuel_type;
-        const emissions = Number(record.co2_mass_short_tons);
-
-        if (fuel && Number.isFinite(emissions)) {
-
-            if (!fuelEmissions[fuel]) {
-                fuelEmissions[fuel] = 0;
+                return {
+                    count: values.length,
+                    total,
+                    mean,
+                    median,
+                    minimum: sorted[0],
+                    maximum: sorted[sorted.length - 1],
+                    variance
+                };
             }
 
-            fuelEmissions[fuel] += emissions;
-        }
-    });
+            const optionLabelMap = Object.fromEntries(comparisonOptions.map(o => [o.value, o.label]));
 
-    // Sort fuel types from highest to lowest emissions
-    const sortedFuels = Object.entries(fuelEmissions)
-        .sort((a, b) => b[1] - a[1]);
+            const results = selectedGroups.map((group, index) => {
+                const records = getGroupRecords(group);
+                return {
+                    name: `Group ${String.fromCharCode(65 + index)} (${optionLabelMap[group] || group})`,
+                    shortName: `Group ${String.fromCharCode(65 + index)}`,
+                    value: group,
+                    stats: calculateStatistics(records)
+                };
+            });
 
-    const fuels = sortedFuels.map(item => item[0]);
-    const emissions = sortedFuels.map(item => item[1]);
-
-    // Create horizontal bar chart
-    const chartData = [{
-        x: emissions,
-        y: fuels,
-        type: "bar",
-        orientation: "h",
-        marker: {
-            color: "#477a55"
-        },
-        name: "CO2 Emissions",
-        hovertemplate:
-            "Fuel Type: %{y}<br>" +
-            "CO2 Emissions: %{x:,.2f} short tons" +
-            "<extra></extra>"
-    }];
-
-    // Chart layout
-    const layout = {
-        title: "CO2 Emissions by Fuel Type",
-        xaxis: {
-            title: "CO2 Emissions (Short Tons)",
-            automargin: true,
-            rangemode: "tozero"
-        },
-        yaxis: {
-            title: "Primary Fuel Type",
-            automargin: true,
-            autorange: "reversed",
-            categoryorder: "array",
-            categoryarray: fuels
-        },
-        height: 500,
-        margin: {
-            l: 180,
-            r: 40,
-            t: 70,
-            b: 70
-        }
-    };
-
-    // Clear previous chart
-    document.getElementById("chartDisplay").innerHTML = "";
-
-    // Display chart
-    Plotly.newPlot("chartDisplay", chartData, layout, {
-        responsive: true
-    });
-}
-
-
-// ========================================
-// CHART 4: EMISSIONS DISTRIBUTION
-// ========================================
-
-function createEmissionsHistogram(data) {
-
-    // Collect CO2 emissions values
-    const emissions = data
-        .filter(record =>
-            record.co2_mass_short_tons !== null &&
-            record.co2_mass_short_tons !== undefined &&
-            record.co2_mass_short_tons !== ""
-        )
-        .map(record => Number(record.co2_mass_short_tons))
-        .filter(value => Number.isFinite(value) && value >= 0);
-
-    // Create histogram
-    const chartData = [{
-        x: emissions,
-        type: "histogram",
-        nbinsx: 20,
-        marker: {
-            color: "#477a55",
-            line: {
-                color: "#1f5b3b",
-                width: 1
+            if (results.some(result => !result.stats)) {
+                message.textContent = "One or more groups have no valid numeric measurements.";
+                return;
             }
-        },
-        name: "CO2 Emissions",
-        hovertemplate:
-            "Emissions Range: %{x}<br>" +
-            "Number of Records: %{y}" +
-            "<extra></extra>"
-    }];
 
-    // Chart layout
-    const layout = {
-        title: "Distribution of CO2 Emissions",
-        xaxis: {
-            title: "CO2 Emissions (Short Tons)",
-            automargin: true
-        },
-        yaxis: {
-            title: "Number of Records",
-            rangemode: "tozero"
-        },
-        height: 500,
-        bargap: 0.05,
-        margin: {
-            l: 80,
-            r: 30,
-            t: 70,
-            b: 80
+            const decimalPlaces = metric.includes("intensity") ? 6 : 2;
+            const format = value => value.toLocaleString(undefined, { maximumFractionDigits: decimalPlaces });
+
+            const summary = document.getElementById("comparisonSummary");
+            summary.innerHTML = "";
+
+            results.forEach(result => {
+                const card = document.createElement("div");
+                card.className = "comparison-card";
+
+                const heading = document.createElement("h3");
+                heading.textContent = result.name;
+
+                const details = document.createElement("p");
+                details.style.fontSize = "15px";
+                details.innerHTML = `
+                    Records: ${result.stats.count}<br>
+                    Average: ${format(result.stats.mean)}<br>
+                    Median: ${format(result.stats.median)}<br>
+                    Total: ${format(result.stats.total)}<br>
+                    Minimum: ${format(result.stats.minimum)}<br>
+                    Maximum: ${format(result.stats.maximum)}
+                `;
+
+                card.appendChild(heading);
+                card.appendChild(details);
+                summary.appendChild(card);
+            });
+
+            message.textContent = results.map(result => `${result.name}: ${result.stats.count} records`).join(" | ");
+
+            const differences = [];
+            for (let i = 0; i < results.length; i++) {
+                for (let j = i + 1; j < results.length; j++) {
+                    const a = results[i];
+                    const b = results[j];
+                    const difference = a.stats.mean - b.stats.mean;
+                    differences.push(
+                        `${a.shortName} vs ${b.shortName}: ${format(Math.abs(difference))} ` +
+                        `(${difference > 0 ? a.shortName + " is higher" : difference < 0 ? b.shortName + " is higher" : "Equal averages"})`
+                    );
+                }
+            }
+
+            const differenceCard = document.createElement("div");
+            differenceCard.className = "comparison-card";
+
+            const differenceHeading = document.createElement("h3");
+            differenceHeading.textContent = "Pairwise Mean Differences";
+
+            const differenceText = document.createElement("p");
+            differenceText.style.fontSize = "14px";
+            differenceText.textContent = differences.join(" | ");
+
+            differenceCard.appendChild(differenceHeading);
+            differenceCard.appendChild(differenceText);
+            summary.appendChild(differenceCard);
+
+            const chartData = [{
+                x: results.map(result => result.name),
+                y: results.map(result => result.stats.mean),
+                type: "bar",
+                marker: {
+                    color: ["#1f5b3b", "#477a55", "#2d7a9c", "#b86b19", "#7a3e8a", "#94bd91"]
+                },
+                text: results.map(result => format(result.stats.mean)),
+                textposition: "auto"
+            }];
+
+            const metricLabels = {
+                co2_mass_short_tons: "CO2 Emissions (Short Tons)",
+                so2_mass_short_tons: "SO2 Emissions (Short Tons)",
+                nox_mass_short_tons: "NOx Emissions (Short Tons)",
+                gross_load_mwh: "Gross Load (MWh)",
+                co2_intensity: "CO2 Emissions per MWh",
+                so2_intensity: "SO2 Emissions per MWh",
+                nox_intensity: "NOx Emissions per MWh"
+            };
+
+            const layout = {
+                title: "EPA Comparison Across Selected Groups",
+                xaxis: { title: "Comparison Groups" },
+                yaxis: { title: metricLabels[metric] || metric },
+                height: 450,
+                margin: { l: 100, r: 30, t: 70, b: 90 }
+            };
+
+            Plotly.newPlot("comparisonChart", chartData, layout, { responsive: true });
+
+            const significance = document.getElementById("significanceResult");
+            const sampleSize = results.reduce((sum, result) => sum + result.stats.count, 0);
+
+            if (results.some(result => result.stats.count < 2 || result.stats.variance === null)) {
+                significance.textContent = "Statistical testing requires at least two valid records in every group.";
+            } else if (results.length === 2) {
+                const a = results[0].stats;
+                const b = results[1].stats;
+                const varianceA = a.variance / a.count;
+                const varianceB = b.variance / b.count;
+                const standardError = Math.sqrt(varianceA + varianceB);
+
+                if (standardError === 0) {
+                    significance.textContent = a.mean === b.mean
+                        ? "Welch's t-test: The group averages are equal."
+                        : "Welch's t-test: The group averages differ, with zero within-group variation.";
+                } else {
+                    const tStatistic = (a.mean - b.mean) / standardError;
+                    const degreesFreedom =
+                        Math.pow(varianceA + varianceB, 2) /
+                        (Math.pow(varianceA, 2) / (a.count - 1) + Math.pow(varianceB, 2) / (b.count - 1));
+                    const pValue = 2 * (1 - jStat.studentt.cdf(Math.abs(tStatistic), degreesFreedom));
+
+                    significance.textContent =
+                        `Welch's t-test: t = ${tStatistic.toFixed(4)}, ` +
+                        `p-value = ${pValue.toFixed(5)}. ` +
+                        (pValue < 0.05
+                            ? "The difference is statistically significant."
+                            : "The difference is not statistically significant.");
+                }
+            } else {
+                const grandMean = results.reduce((sum, result) => sum + result.stats.mean * result.stats.count, 0) / sampleSize;
+                const betweenGroups = results.reduce(
+                    (sum, result) => sum + result.stats.count * Math.pow(result.stats.mean - grandMean, 2),
+                    0
+                );
+                const withinGroups = results.reduce(
+                    (sum, result) => sum + (result.stats.count - 1) * result.stats.variance,
+                    0
+                );
+                const dfBetween = results.length - 1;
+                const dfWithin = sampleSize - results.length;
+                const meanSquareBetween = betweenGroups / dfBetween;
+                const meanSquareWithin = withinGroups / dfWithin;
+
+                if (meanSquareWithin === 0) {
+                    const pValue = betweenGroups === 0 ? 1 : 0;
+                    significance.textContent =
+                        `One-Way ANOVA: F = ${betweenGroups === 0 ? "0" : "Infinity"}, p-value = ${pValue.toFixed(5)}. ` +
+                        (pValue < 0.05 ? "The group averages differ significantly." : "No difference was detected.");
+                } else {
+                    const fStatistic = meanSquareBetween / meanSquareWithin;
+                    const pValue = Math.max(0, Math.min(1, 1 - jStat.centralF.cdf(fStatistic, dfBetween, dfWithin)));
+
+                    significance.textContent =
+                        `One-Way ANOVA: F(${dfBetween}, ${dfWithin}) = ${fStatistic.toFixed(4)}, p-value = ${pValue.toFixed(5)}. ` +
+                        (pValue < 0.05
+                            ? "There is a statistically significant difference among the groups."
+                            : "There is no statistically significant difference among the groups.");
+                }
+            }
+
+            const highest = [...results].sort((a, b) => b.stats.mean - a.stats.mean)[0];
+            const lowest = [...results].sort((a, b) => a.stats.mean - b.stats.mean)[0];
+
+            document.getElementById("comparisonInterpretation").textContent =
+                `${highest.name} has the highest average measurement, while ` +
+                `${lowest.name} has the lowest average measurement. ` +
+                `These comparisons describe the selected records and do not ` +
+                `establish that one group caused the differences.`;
         }
-    };
 
-    // Clear previous visualization
-    document.getElementById("chartDisplay").innerHTML = "";
-
-    // Display histogram
-    Plotly.newPlot("chartDisplay", chartData, layout, {
-        responsive: true
-    });
-}
-
-
-// ========================================
-// CHART 5: EMISSIONS BOX PLOT
-// ========================================
-
-
-
-
-function createEmissionsBoxPlot(data) {
-
-    // Collect valid CO2 emissions values
-    const emissions = data
-        .filter(record =>
-            record.co2_mass_short_tons !== null &&
-            record.co2_mass_short_tons !== undefined &&
-            record.co2_mass_short_tons !== ""
-        )
-        .map(record => Number(record.co2_mass_short_tons))
-        .filter(value => Number.isFinite(value) && value > 0);
-
-    const chartData = [{
-        y: emissions,
-        type: "box",
-        name: "CO2 Emissions",
-
-        // KEEP outlier points visible
-        boxpoints: "outliers",
-
-        jitter: 0.3,
-        pointpos: 0,
-
-        marker: {
-            color: "#477a55",
-            outliercolor: "#c0392b",
-            size: 6
-        },
-
-        line: {
-            color: "#1f5b3b"
-        },
-
-        fillcolor: "#477a55",
-
-        hovertemplate:
-            "CO2 Emissions: %{y:,.2f} short tons" +
-            "<extra></extra>"
-    }];
-
-    const layout = {
-        title: "Distribution of CO2 Emissions",
-        yaxis: {
-            title: "CO2 Emissions (Short Tons)",
-            type: "log",
-            automargin: true
-        },
-        xaxis: {
-            title: "Emissions"
-        },
-        height: 500,
-        showlegend: false,
-        margin: {
-            l: 100,
-            r: 40,
-            t: 70,
-            b: 80
+        function renderEmptyChartMessage(msg) {
+            const el = document.getElementById("chartDisplay");
+            el.innerHTML = `<p style="padding: 24px; color: #68766d;">${msg}</p>`;
         }
-    };
 
-    document.getElementById("chartDisplay").innerHTML = "";
+        function createEmissionsTrendChart(data) {
+            const field = getActiveMetricField();
+            const label = getActiveMetricLabel();
 
-    Plotly.newPlot("chartDisplay", chartData, layout, {
-        responsive: true
-    });
+            if (selectedStates.length > 0) {
+                const allYears = [...new Set(
+                    data.map(r => r.reporting_year).filter(y => y !== null && y !== undefined && y !== "")
+                )].sort((a, b) => Number(a) - Number(b));
 
-    console.log("Box plot records:", emissions.length);
-}
+                if (!allYears.length) {
+                    renderEmptyChartMessage("No yearly data available for the selected states and filters.");
+                    return;
+                }
 
+                const traces = selectedStates.map((st, idx) => {
+                    const totalsByYear = {};
+                    data.forEach(record => {
+                        if (record.state === st) {
+                            const y = String(record.reporting_year);
+                            const val = Number(record[field]);
+                            if (y && Number.isFinite(val)) {
+                                totalsByYear[y] = (totalsByYear[y] || 0) + val;
+                            }
+                        }
+                    });
 
-// ========================================
-// CHART 6: GROSS LOAD VS. CO2 EMISSIONS
-// ========================================
+                    return {
+                        x: allYears,
+                        y: allYears.map(y => totalsByYear[y] || 0),
+                        type: "scatter",
+                        mode: "lines+markers",
+                        name: st,
+                        line: { color: STATE_PALETTE[idx % STATE_PALETTE.length], width: 3 },
+                        marker: { size: 8 }
+                    };
+                });
 
-function calculateCorrelation(records, field1, field2) {
+                const layout = {
+                    title: `${label} Over Time — Comparing ${selectedStates.join(", ")}`,
+                    xaxis: { title: "Reporting Year", type: "category" },
+                    yaxis: { title: label },
+                    hovermode: "closest",
+                    autosize: true,
+                    height: 460
+                };
 
-    // Keep records with valid values for both fields
-    const pairs = records
-        .filter(record => {
-            const a = record[field1];
-            const b = record[field2];
+                document.getElementById("chartDisplay").innerHTML = "";
+                Plotly.newPlot("chartDisplay", traces, layout, { responsive: true });
+                return;
+            }
 
-            return a !== null && a !== undefined && a !== "" &&
-                   b !== null && b !== undefined && b !== "";
-        })
-        .map(record => [
-            Number(record[field1]),
-            Number(record[field2])
-        ])
-        .filter(pair =>
-            Number.isFinite(pair[0]) &&
-            Number.isFinite(pair[1])
-        );
+            const yearlyValues = {};
+            data.forEach(record => {
+                const year = record.reporting_year;
+                const val = Number(record[field]);
+                if (year && Number.isFinite(val)) {
+                    yearlyValues[year] = (yearlyValues[year] || 0) + val;
+                }
+            });
 
-    if (pairs.length < 2) {
-        return null;
-    }
+            const years = Object.keys(yearlyValues).sort((a, b) => Number(a) - Number(b));
+            if (!years.length) {
+                renderEmptyChartMessage("No yearly data available for the current filters.");
+                return;
+            }
 
-    const x = pairs.map(pair => pair[0]);
-    const y = pairs.map(pair => pair[1]);
+            const chartData = [{
+                x: years,
+                y: years.map(year => yearlyValues[year]),
+                type: "scatter",
+                mode: "lines+markers",
+                name: label,
+                line: { color: "#1f5b3b", width: 3 },
+                marker: { size: 8 }
+            }];
 
-    const meanX = x.reduce((sum, value) => sum + value, 0) / x.length;
-    const meanY = y.reduce((sum, value) => sum + value, 0) / y.length;
+            const layout = {
+                title: `${label} Over Time`,
+                xaxis: { title: "Reporting Year", type: "category" },
+                yaxis: { title: label },
+                hovermode: "closest",
+                autosize: true,
+                height: 460
+            };
 
-    let numerator = 0;
-    let sumXSquared = 0;
-    let sumYSquared = 0;
-
-    for (let i = 0; i < pairs.length; i++) {
-        const dx = x[i] - meanX;
-        const dy = y[i] - meanY;
-
-        numerator += dx * dy;
-        sumXSquared += dx * dx;
-        sumYSquared += dy * dy;
-    }
-
-    const denominator = Math.sqrt(sumXSquared * sumYSquared);
-
-    if (denominator === 0) {
-        return null;
-    }
-
-    return numerator / denominator;
-}
-
- // ========================================
- // CHART 7: EMISSIONS CORRELATION HEATMAP
- // ========================================
-
-function createCorrelationHeatmap(data) {
-
-    // Variables included in the correlation analysis
-    const variables = [
-        {
-            field: "gross_load_mwh",
-            label: "Gross Load"
-        },
-        {
-            field: "heat_input_mmbtu",
-            label: "Heat Input"
-        },
-        {
-            field: "co2_mass_short_tons",
-            label: "CO2 Emissions"
-        },
-        {
-            field: "so2_mass_short_tons",
-            label: "SO2 Emissions"
-        },
-        {
-            field: "nox_mass_short_tons",
-            label: "NOx Emissions"
+            document.getElementById("chartDisplay").innerHTML = "";
+            Plotly.newPlot("chartDisplay", chartData, layout, { responsive: true });
         }
-    ];
 
-    const labels = variables.map(variable => variable.label);
+        function createStateComparisonChart(data) {
+            const field = getActiveMetricField();
+            const label = getActiveMetricLabel();
+            const unit = getActiveMetricUnit();
 
-    // Calculate correlations between every pair of variables
-    const correlationMatrix = variables.map(rowVariable => {
+            const stateTotals = {};
+            data.forEach(record => {
+                const state = record.state;
+                const val = Number(record[field]);
+                if (state && Number.isFinite(val)) {
+                    stateTotals[state] = (stateTotals[state] || 0) + val;
+                }
+            });
 
-        return variables.map(columnVariable => {
+            const sortedStates = Object.entries(stateTotals).sort((a, b) => b[1] - a[1]);
+            if (!sortedStates.length) {
+                renderEmptyChartMessage("No state data available for the current filters.");
+                return;
+            }
 
-            return calculateCorrelation(
-                data,
-                rowVariable.field,
-                columnVariable.field
+            const highlightedSet = new Set(selectedStates);
+            const barColors = sortedStates.map(([st], i) =>
+                highlightedSet.size === 0
+                    ? "#1f5b3b"
+                    : highlightedSet.has(st)
+                        ? STATE_PALETTE[i % STATE_PALETTE.length]
+                        : "#b7c9b8"
             );
 
+            const chartData = [{
+                x: sortedStates.map(item => item[0]),
+                y: sortedStates.map(item => item[1]),
+                type: "bar",
+                marker: { color: barColors },
+                name: label,
+                hovertemplate: `State: %{x}<br>${label}: %{y:,.2f} ${unit}<extra></extra>`
+            }];
+
+            const layout = {
+                title: selectedStates.length
+                    ? `${label} by State (Highlighted: ${selectedStates.join(", ")})`
+                    : `${label} by State`,
+                xaxis: { title: "State" },
+                yaxis: { title: label, automargin: true },
+                height: 460,
+                margin: { b: 100, l: 90, t: 60, r: 30 }
+            };
+
+            document.getElementById("chartDisplay").innerHTML = "";
+            Plotly.newPlot("chartDisplay", chartData, layout, { responsive: true });
+        }
+
+        function createFuelComparisonChart(data) {
+            const field = getActiveMetricField();
+            const label = getActiveMetricLabel();
+            const unit = getActiveMetricUnit();
+
+            const fuelTotals = {};
+            data.forEach(record => {
+                const fuel = record.primary_fuel_type;
+                const val = Number(record[field]);
+                if (fuel && Number.isFinite(val)) {
+                    fuelTotals[fuel] = (fuelTotals[fuel] || 0) + val;
+                }
+            });
+
+            const sortedFuels = Object.entries(fuelTotals).sort((a, b) => b[1] - a[1]);
+            if (!sortedFuels.length) {
+                renderEmptyChartMessage("No fuel type data available for the current filters.");
+                return;
+            }
+
+            const fuels = sortedFuels.map(item => item[0]);
+            const chartData = [{
+                x: sortedFuels.map(item => item[1]),
+                y: fuels,
+                type: "bar",
+                orientation: "h",
+                marker: { color: "#477a55" },
+                name: label,
+                hovertemplate: `Fuel Type: %{y}<br>${label}: %{x:,.2f} ${unit}<extra></extra>`
+            }];
+
+            const layout = {
+                title: `${label} by Fuel Type`,
+                xaxis: { title: label, automargin: true, rangemode: "tozero" },
+                yaxis: { title: "Primary Fuel Type", automargin: true, autorange: "reversed", categoryorder: "array", categoryarray: fuels },
+                height: 500,
+                margin: { l: 180, r: 40, t: 70, b: 70 }
+            };
+
+            document.getElementById("chartDisplay").innerHTML = "";
+            Plotly.newPlot("chartDisplay", chartData, layout, { responsive: true });
+        }
+
+        function createEmissionsHistogram(data) {
+            const field = getActiveMetricField();
+            const label = getActiveMetricLabel();
+
+            const values = data
+                .filter(record => record[field] !== null && record[field] !== undefined && record[field] !== "")
+                .map(record => Number(record[field]))
+                .filter(value => Number.isFinite(value) && value >= 0);
+
+            if (!values.length) {
+                renderEmptyChartMessage("No distribution data available for the current filters.");
+                return;
+            }
+
+            const chartData = [{
+                x: values,
+                type: "histogram",
+                nbinsx: 20,
+                marker: { color: "#477a55", line: { color: "#1f5b3b", width: 1 } },
+                name: label,
+                hovertemplate: "Range: %{x}<br>Number of Records: %{y}<extra></extra>"
+            }];
+
+            const layout = {
+                title: `Distribution of ${label}`,
+                xaxis: { title: label, automargin: true },
+                yaxis: { title: "Number of Records", rangemode: "tozero" },
+                height: 500,
+                bargap: 0.05,
+                margin: { l: 80, r: 30, t: 70, b: 80 }
+            };
+
+            document.getElementById("chartDisplay").innerHTML = "";
+            Plotly.newPlot("chartDisplay", chartData, layout, { responsive: true });
+        }
+
+        function createEmissionsBoxPlot(data) {
+            const field = getActiveMetricField();
+            const label = getActiveMetricLabel();
+            const unit = getActiveMetricUnit();
+
+            if (selectedStates.length > 1) {
+                const traces = selectedStates.map((st, idx) => {
+                    const vals = data
+                        .filter(r => r.state === st && r[field] !== null && r[field] !== undefined && r[field] !== "")
+                        .map(r => Number(r[field]))
+                        .filter(v => Number.isFinite(v) && v > 0);
+
+                    return {
+                        y: vals,
+                        type: "box",
+                        name: st,
+                        boxpoints: "outliers",
+                        jitter: 0.3,
+                        pointpos: 0,
+                        marker: { color: STATE_PALETTE[idx % STATE_PALETTE.length], size: 5 },
+                        hovertemplate: `State: ${st}<br>${label}: %{y:,.2f} ${unit}<extra></extra>`
+                    };
+                }).filter(t => t.y.length > 0);
+
+                if (!traces.length) {
+                    renderEmptyChartMessage("No positive values available for selected states.");
+                    return;
+                }
+
+                const layout = {
+                    title: `${label} Distribution Across States (${selectedStates.join(", ")})`,
+                    yaxis: { title: label, type: "log", automargin: true },
+                    xaxis: { title: "State" },
+                    height: 500,
+                    margin: { l: 100, r: 40, t: 70, b: 80 }
+                };
+
+                document.getElementById("chartDisplay").innerHTML = "";
+                Plotly.newPlot("chartDisplay", traces, layout, { responsive: true });
+                return;
+            }
+
+            const values = data
+                .filter(record => record[field] !== null && record[field] !== undefined && record[field] !== "")
+                .map(record => Number(record[field]))
+                .filter(value => Number.isFinite(value) && value > 0);
+
+            if (!values.length) {
+                renderEmptyChartMessage("No positive values available for box plot.");
+                return;
+            }
+
+            const chartData = [{
+                y: values,
+                type: "box",
+                name: label,
+                boxpoints: "outliers",
+                jitter: 0.3,
+                pointpos: 0,
+                marker: { color: "#477a55", outliercolor: "#c0392b", size: 6 },
+                line: { color: "#1f5b3b" },
+                fillcolor: "#477a55",
+                hovertemplate: `${label}: %{y:,.2f} ${unit}<extra></extra>`
+            }];
+
+            const layout = {
+                title: `Distribution of ${label}`,
+                yaxis: { title: label, type: "log", automargin: true },
+                xaxis: { title: "Measurement" },
+                height: 500,
+                showlegend: false,
+                margin: { l: 100, r: 40, t: 70, b: 80 }
+            };
+
+            document.getElementById("chartDisplay").innerHTML = "";
+            Plotly.newPlot("chartDisplay", chartData, layout, { responsive: true });
+        }
+
+        function calculateCorrelation(records, field1, field2) {
+            const pairs = records
+                .filter(record => {
+                    const a = record[field1];
+                    const b = record[field2];
+                    return a !== null && a !== undefined && a !== "" && b !== null && b !== undefined && b !== "";
+                })
+                .map(record => [Number(record[field1]), Number(record[field2])])
+                .filter(pair => Number.isFinite(pair[0]) && Number.isFinite(pair[1]));
+
+            if (pairs.length < 2) return null;
+
+            const x = pairs.map(pair => pair[0]);
+            const y = pairs.map(pair => pair[1]);
+            const meanX = x.reduce((sum, value) => sum + value, 0) / x.length;
+            const meanY = y.reduce((sum, value) => sum + value, 0) / y.length;
+
+            let numerator = 0;
+            let sumXSquared = 0;
+            let sumYSquared = 0;
+
+            for (let i = 0; i < pairs.length; i++) {
+                const dx = x[i] - meanX;
+                const dy = y[i] - meanY;
+                numerator += dx * dy;
+                sumXSquared += dx * dx;
+                sumYSquared += dy * dy;
+            }
+
+            const denominator = Math.sqrt(sumXSquared * sumYSquared);
+            return denominator === 0 ? null : numerator / denominator;
+        }
+
+        function createCorrelationHeatmap(data) {
+            const variables = [
+                { field: "gross_load_mwh", label: "Gross Load" },
+                { field: "heat_input_mmbtu", label: "Heat Input" },
+                { field: "co2_mass_short_tons", label: "CO2 Emissions" },
+                { field: "so2_mass_short_tons", label: "SO2 Emissions" },
+                { field: "nox_mass_short_tons", label: "NOx Emissions" }
+            ];
+
+            const labels = variables.map(variable => variable.label);
+            const correlationMatrix = variables.map(rowVariable =>
+                variables.map(columnVariable => calculateCorrelation(data, rowVariable.field, columnVariable.field))
+            );
+
+            const chartData = [{
+                z: correlationMatrix,
+                x: labels,
+                y: labels,
+                type: "heatmap",
+                zmin: -1,
+                zmax: 1,
+                colorscale: "RdBu",
+                reversescale: true,
+                colorbar: { title: "Correlation" },
+                hovertemplate: "%{y} vs. %{x}<br>Correlation: %{z:.3f}<extra></extra>"
+            }];
+
+            const layout = {
+                title: "EPA Emissions Correlation Heatmap",
+                height: 550,
+                xaxis: { title: "Variables", automargin: true },
+                yaxis: { title: "Variables", automargin: true },
+                margin: { l: 130, r: 60, t: 80, b: 120 }
+            };
+
+            document.getElementById("chartDisplay").innerHTML = "";
+            Plotly.newPlot("chartDisplay", chartData, layout, { responsive: true });
+        }
+
+        function createFacilityRanking(data) {
+            const field = getActiveMetricField();
+            const label = getActiveMetricLabel();
+            const unit = getActiveMetricUnit();
+
+            const facilityTotals = {};
+            data.forEach(record => {
+                const val = Number(record[field]);
+                if (
+                    record[field] !== null &&
+                    record[field] !== undefined &&
+                    record[field] !== "" &&
+                    Number.isFinite(val)
+                ) {
+                    const key = record.facility_id
+                        ? String(record.facility_id)
+                        : `${record.facility_name || "Unknown"} (${record.state || "NA"})`;
+
+                    if (!facilityTotals[key]) {
+                        const displayName = record.facility_name || `Facility ${key}`;
+                        facilityTotals[key] = {
+                            label: record.state ? `${displayName} (${record.state})` : displayName,
+                            total: 0
+                        };
+                    }
+                    facilityTotals[key].total += val;
+                }
+            });
+
+            const sortedFacilities = Object.values(facilityTotals)
+                .sort((a, b) => b.total - a.total)
+                .slice(0, 10);
+
+            if (!sortedFacilities.length) {
+                renderEmptyChartMessage("No facility ranking data available for the current filters.");
+                return;
+            }
+
+            const facilities = sortedFacilities.map(item => item.label);
+            const chartData = [{
+                x: sortedFacilities.map(item => item.total),
+                y: facilities,
+                type: "bar",
+                orientation: "h",
+                marker: { color: "#477a55" },
+                name: label,
+                hovertemplate: `Facility: %{y}<br>${label}: %{x:,.2f} ${unit}<extra></extra>`
+            }];
+
+            const layout = {
+                title: `Top 10 Facilities by ${label}`,
+                xaxis: { title: label, rangemode: "tozero" },
+                yaxis: { title: "Facility", autorange: "reversed", automargin: true },
+                height: 550,
+                margin: { l: 240, r: 40, t: 70, b: 80 }
+            };
+
+            document.getElementById("chartDisplay").innerHTML = "";
+            Plotly.newPlot("chartDisplay", chartData, layout, { responsive: true });
+        }
+
+        function createFacilityMap(data) {
+            const field = getActiveMetricField();
+            const label = getActiveMetricLabel();
+            const unit = getActiveMetricUnit();
+
+            const facilities = {};
+            data.forEach(record => {
+                const name = record.facility_name;
+                const latitude = Number(record.latitude);
+                const longitude = Number(record.longitude);
+                const val = Number(record[field]);
+
+                if (
+                    !name ||
+                    record.latitude === null ||
+                    record.latitude === undefined ||
+                    record.longitude === null ||
+                    record.longitude === undefined ||
+                    !Number.isFinite(latitude) ||
+                    !Number.isFinite(longitude) ||
+                    latitude < -90 || latitude > 90 ||
+                    longitude < -180 || longitude > 180
+                ) {
+                    return;
+                }
+
+                const key = record.facility_id || `${name}-${record.state}`;
+                if (!facilities[key]) {
+                    facilities[key] = {
+                        name,
+                        state: record.state || "Unknown",
+                        latitude,
+                        longitude,
+                        metricValue: 0
+                    };
+                }
+                if (Number.isFinite(val)) {
+                    facilities[key].metricValue += val;
+                }
+            });
+
+            const facilityList = Object.values(facilities);
+            if (facilityList.length === 0) {
+                renderEmptyChartMessage("No facilities with valid latitude and longitude were found.");
+                return;
+            }
+
+            const chartData = [{
+                type: "scattergeo",
+                mode: "markers",
+                lat: facilityList.map(f => f.latitude),
+                lon: facilityList.map(f => f.longitude),
+                text: facilityList.map(f => f.name),
+                customdata: facilityList.map(f => [f.state, f.metricValue]),
+                marker: {
+                    size: facilityList.map(f => Math.max(7, Math.min(22, 7 + Math.sqrt(Math.max(0, f.metricValue)) / 100))),
+                    color: facilityList.map(f => f.metricValue),
+                    colorscale: "Greens",
+                    showscale: true,
+                    colorbar: { title: label },
+                    opacity: 0.75,
+                    line: { color: "#1f5b3b", width: 1 }
+                },
+                hovertemplate:
+                    "<b>%{text}</b><br>" +
+                    "State: %{customdata[0]}<br>" +
+                    `${label}: %{customdata[1]:,.2f} ${unit}<br>` +
+                    "Latitude: %{lat:.4f}<br>" +
+                    "Longitude: %{lon:.4f}<extra></extra>"
+            }];
+
+            const layout = {
+                title: "EPA Facility Locations Across the United States",
+                geo: {
+                    scope: "usa",
+                    projection: { type: "albers usa" },
+                    showland: true,
+                    landcolor: "#edf3ea",
+                    showlakes: true,
+                    lakecolor: "#ffffff",
+                    subunitcolor: "#b7c9b8",
+                    countrycolor: "#b7c9b8"
+                },
+                height: 550,
+                margin: { l: 20, r: 20, t: 70, b: 20 }
+            };
+
+            document.getElementById("chartDisplay").innerHTML = "";
+            Plotly.newPlot("chartDisplay", chartData, layout, { responsive: true });
+        }
+
+        function createEmissionsScatter(data) {
+            const field = getActiveMetricField();
+            const label = getActiveMetricLabel();
+            const unit = getActiveMetricUnit();
+
+            const validRecords = data.filter(record => {
+                const load = Number(record.gross_load_mwh);
+                const val = Number(record[field]);
+                return (
+                    record.gross_load_mwh !== null &&
+                    record[field] !== null &&
+                    Number.isFinite(load) &&
+                    Number.isFinite(val) &&
+                    load >= 0 &&
+                    val >= 0
+                );
+            });
+
+            if (!validRecords.length) {
+                renderEmptyChartMessage("No gross load scatter data available for the current filters.");
+                return;
+            }
+
+            const chartData = [{
+                x: validRecords.map(record => Number(record.gross_load_mwh)),
+                y: validRecords.map(record => Number(record[field])),
+                type: "scatter",
+                mode: "markers",
+                name: "Facilities / Units",
+                marker: { color: "#477a55", size: 7, opacity: 0.6 },
+                text: validRecords.map(record => `${record.facility_name || "Unknown Facility"} (${record.state || ""})`),
+                hovertemplate:
+                    "Facility: %{text}<br>" +
+                    "Gross Load: %{x:,.2f} MWh<br>" +
+                    `${label}: %{y:,.2f} ${unit}<extra></extra>`
+            }];
+
+            const layout = {
+                title: `Gross Load vs. ${label}`,
+                xaxis: { title: "Gross Load (MWh)", rangemode: "tozero" },
+                yaxis: { title: label, rangemode: "tozero" },
+                height: 500,
+                hovermode: "closest",
+                margin: { l: 100, r: 40, t: 70, b: 80 }
+            };
+
+            document.getElementById("chartDisplay").innerHTML = "";
+            Plotly.newPlot("chartDisplay", chartData, layout, { responsive: true });
+        }
+
+        function populateFilters(data) {
+            const yearFilter = document.getElementById("yearFilter");
+            const stateFilter = document.getElementById("stateFilter");
+            const fuelFilter = document.getElementById("fuelFilter");
+            const addStatePicker = document.getElementById("addStatePicker");
+            const addYearPicker = document.getElementById("addYearPicker");
+
+            const years = [...new Set(
+                data.map(record => record.reporting_year).filter(value => value !== null && value !== undefined && value !== "")
+            )].sort((a, b) => Number(a) - Number(b));
+
+            const states = [...new Set(data.map(record => record.state).filter(value => value))].sort();
+            const fuels = [...new Set(data.map(record => record.primary_fuel_type).filter(value => value))].sort();
+
+            yearFilter.innerHTML = '<option value="all">All Years</option>';
+            years.forEach(year => yearFilter.add(new Option(year, year)));
+
+            addYearPicker.innerHTML = '<option value="">Choose a year...</option>';
+            years.forEach(year => addYearPicker.add(new Option(year, year)));
+
+            stateFilter.innerHTML = '<option value="all">All States</option>';
+            states.forEach(state => stateFilter.add(new Option(state, state)));
+
+            addStatePicker.innerHTML = '<option value="">Choose a state...</option>';
+            states.forEach(state => addStatePicker.add(new Option(state, state)));
+
+            fuelFilter.innerHTML = '<option value="all">All Fuel Types</option>';
+            fuels.forEach(fuel => fuelFilter.add(new Option(fuel, fuel)));
+
+            renderSelectedStateChips();
+            renderSelectedYearChips();
+        }
+
+        function updateSliceSummary(selectedSingleYear, selectedSingleState, selectedFuel) {
+            const yrLabel = selectedYears.length
+                ? `Years [${selectedYears.join(", ")}]`
+                : (selectedSingleYear === "all" ? "All Years" : selectedSingleYear);
+            const stLabel = selectedStates.length
+                ? `States [${selectedStates.join(", ")}]`
+                : (selectedSingleState === "all" ? "All States" : selectedSingleState);
+            const flLabel = selectedFuel === "all" ? "All Fuel Types" : selectedFuel;
+            document.getElementById("activeSliceSummary").innerHTML =
+                `<strong>Active Dataset Slice:</strong> ${yrLabel} • ${stLabel} • ${flLabel}`;
+        }
+
+        function applyVisualizationFilters() {
+            const selectedSingleYear = document.getElementById("yearFilter").value;
+            const selectedSingleState = document.getElementById("stateFilter").value;
+            const selectedFuel = document.getElementById("fuelFilter").value;
+
+            updateSliceSummary(selectedSingleYear, selectedSingleState, selectedFuel);
+
+            filteredVisualizationData = visualizationData.filter(record => {
+                const yearMatches = selectedYears.length
+                    ? selectedYears.includes(String(record.reporting_year))
+                    : (selectedSingleYear === "all" || String(record.reporting_year) === selectedSingleYear);
+                const stateMatches = selectedStates.length
+                    ? selectedStates.includes(record.state)
+                    : (selectedSingleState === "all" || record.state === selectedSingleState);
+                const fuelMatches = selectedFuel === "all" || record.primary_fuel_type === selectedFuel;
+                return yearMatches && stateMatches && fuelMatches;
+            });
+
+            document.getElementById("recordCount").textContent =
+                `Records displayed: ${filteredVisualizationData.length} of ${visualizationData.length}`;
+
+            renderSelectedVisualization();
+        }
+
+        function exportVisualizationCSV() {
+            if (!filteredVisualizationData.length) {
+                alert("There is no data available to export.");
+                return;
+            }
+
+            const headers = Object.keys(filteredVisualizationData[0]);
+            const csvRows = [
+                headers.join(","),
+                ...filteredVisualizationData.map(record =>
+                    headers.map(header => {
+                        const value = record[header] ?? "";
+                        return `"${String(value).replace(/"/g, '""')}"`;
+                    }).join(",")
+                )
+            ];
+
+            const blob = new Blob([csvRows.join("\n")], { type: "text/csv;charset=utf-8;" });
+            const url = URL.createObjectURL(blob);
+            const link = document.createElement("a");
+
+            link.href = url;
+            link.download = "epa_visualization_data.csv";
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+            URL.revokeObjectURL(url);
+        }
+
+        function renderSelectedVisualization() {
+            const selectedChart = document.getElementById("chartSelector").value;
+            Plotly.purge("chartDisplay");
+
+            switch (selectedChart) {
+                case "trend":
+                    createEmissionsTrendChart(filteredVisualizationData);
+                    break;
+                case "state":
+                    createStateComparisonChart(filteredVisualizationData);
+                    break;
+                case "fuel":
+                    createFuelComparisonChart(filteredVisualizationData);
+                    break;
+                case "histogram":
+                    createEmissionsHistogram(filteredVisualizationData);
+                    break;
+                case "box":
+                    createEmissionsBoxPlot(filteredVisualizationData);
+                    break;
+                case "scatter":
+                    createEmissionsScatter(filteredVisualizationData);
+                    break;
+                case "heatmap":
+                    createCorrelationHeatmap(filteredVisualizationData);
+                    break;
+                case "ranking":
+                    createFacilityRanking(filteredVisualizationData);
+                    break;
+                case "map":
+                    createFacilityMap(filteredVisualizationData);
+                    break;
+            }
+        }
+
+        async function loadVisualizationData() {
+            const status = document.getElementById("apiStatus");
+            const recordCount = document.getElementById("recordCount");
+
+            try {
+                const response = await fetch("/api/visualization/data");
+                if (!response.ok) {
+                    throw new Error(`Server returned status ${response.status}`);
+                }
+
+                const result = await response.json();
+                visualizationData = Array.isArray(result) ? result : result.data;
+
+                if (!Array.isArray(visualizationData)) {
+                    throw new Error("The API response did not contain a data array.");
+                }
+
+                status.textContent = "Successfully connected to the visualization API.";
+                status.style.color = "#1f5b3b";
+                recordCount.textContent = `Records loaded: ${visualizationData.length}`;
+
+                populateFilters(visualizationData);
+                populateComparisonOptions();
+                filteredVisualizationData = [...visualizationData];
+                updateSliceSummary("all", "all", "all");
+                renderSelectedVisualization();
+            } catch (error) {
+                status.textContent = "Could not load visualization data.";
+                status.style.color = "red";
+                recordCount.textContent = error.message;
+                console.error("Visualization API error:", error);
+            }
+        }
+
+        document.getElementById("chartSelector").addEventListener("change", renderSelectedVisualization);
+        document.getElementById("topMetricSelector").addEventListener("change", renderSelectedVisualization);
+
+        document.getElementById("yearFilter").addEventListener("change", () => {
+            if (document.getElementById("yearFilter").value !== "all") {
+                selectedYears = [];
+                renderSelectedYearChips();
+            }
+            applyVisualizationFilters();
         });
 
-    });
-
-    // Create heatmap
-    const chartData = [{
-        z: correlationMatrix,
-        x: labels,
-        y: labels,
-        type: "heatmap",
-        zmin: -1,
-        zmax: 1,
-        colorscale: "RdBu",
-        reversescale: true,
-        colorbar: {
-            title: "Correlation"
-        },
-        hovertemplate:
-            "%{y} vs. %{x}<br>" +
-            "Correlation: %{z:.3f}" +
-            "<extra></extra>"
-    }];
-
-    const layout = {
-        title: "EPA Emissions Correlation Heatmap",
-        height: 550,
-        xaxis: {
-            title: "Variables",
-            automargin: true
-        },
-        yaxis: {
-            title: "Variables",
-            automargin: true
-        },
-        margin: {
-            l: 130,
-            r: 60,
-            t: 80,
-            b: 120
-        }
-    };
-
-    document.getElementById("chartDisplay").innerHTML = "";
-
-    Plotly.newPlot("chartDisplay", chartData, layout, {
-        responsive: true
-    });
-
-    console.log("Correlation matrix:", correlationMatrix);
-}
-
-
- // ========================================
- // CHART 8: FACILITY EMISSIONS RANKINGS
- // ========================================
-
-function createFacilityRanking(data) {
-
-    const facilityEmissions = {};
-
-    // Group CO2 emissions by facility
-    data.forEach(record => {
-
-        const facility = record.facility_name;
-        const emissions = Number(record.co2_mass_short_tons);
-
-        if (
-            facility &&
-            record.co2_mass_short_tons !== null &&
-            record.co2_mass_short_tons !== undefined &&
-            record.co2_mass_short_tons !== "" &&
-            Number.isFinite(emissions)
-        ) {
-
-            if (!facilityEmissions[facility]) {
-                facilityEmissions[facility] = 0;
+        document.getElementById("stateFilter").addEventListener("change", () => {
+            if (document.getElementById("stateFilter").value !== "all") {
+                selectedStates = [];
+                renderSelectedStateChips();
             }
+            applyVisualizationFilters();
+        });
 
-            facilityEmissions[facility] += emissions;
-        }
-    });
+        document.getElementById("fuelFilter").addEventListener("change", applyVisualizationFilters);
 
-    // Sort facilities from highest to lowest emissions
-    const sortedFacilities = Object.entries(facilityEmissions)
-        .sort((a, b) => b[1] - a[1])
-        .slice(0, 10);
-
-    const facilities = sortedFacilities.map(item => item[0]);
-    const emissions = sortedFacilities.map(item => item[1]);
-
-    const chartData = [{
-        x: emissions,
-        y: facilities,
-        type: "bar",
-        orientation: "h",
-        marker: {
-            color: "#477a55"
-        },
-        name: "CO2 Emissions",
-        hovertemplate:
-            "Facility: %{y}<br>" +
-            "CO2 Emissions: %{x:,.2f} short tons" +
-            "<extra></extra>"
-    }];
-
-    const layout = {
-        title: "Top 10 Facilities by CO2 Emissions",
-        xaxis: {
-            title: "CO2 Emissions (Short Tons)",
-            rangemode: "tozero"
-        },
-        yaxis: {
-            title: "Facility",
-            autorange: "reversed",
-            automargin: true
-        },
-        height: 550,
-        margin: {
-            l: 220,
-            r: 40,
-            t: 70,
-            b: 80
-        }
-    };
-
-    document.getElementById("chartDisplay").innerHTML = "";
-
-    Plotly.newPlot("chartDisplay", chartData, layout, {
-        responsive: true
-    });
-
-    console.log("Top 10 facilities:", sortedFacilities);
-}
-
-
- // ========================================
- // CHART 9: FACILITY LOCATIONS MAP
- // ========================================
-
-function createFacilityMap(data) {
-
-    // Store information for each facility
-    const facilities = {};
-
-    data.forEach(record => {
-
-        const name = record.facility_name;
-        const latitude = Number(record.latitude);
-        const longitude = Number(record.longitude);
-        const emissions = Number(record.co2_mass_short_tons);
-
-        // Skip records without valid geographic information
-        if (
-            !name ||
-            record.latitude === null ||
-            record.latitude === undefined ||
-            record.longitude === null ||
-            record.longitude === undefined ||
-            !Number.isFinite(latitude) ||
-            !Number.isFinite(longitude) ||
-            latitude < -90 || latitude > 90 ||
-            longitude < -180 || longitude > 180
-        ) {
-            return;
-        }
-
-        // Group repeated records belonging to the same facility
-        const key = record.facility_id || `${name}-${record.state}`;
-
-        if (!facilities[key]) {
-            facilities[key] = {
-                name: name,
-                state: record.state || "Unknown",
-                latitude: latitude,
-                longitude: longitude,
-                emissions: 0
-            };
-        }
-
-        if (Number.isFinite(emissions)) {
-            facilities[key].emissions += emissions;
-        }
-    });
-
-    const facilityList = Object.values(facilities);
-
-    console.log("Facilities mapped:", facilityList.length);
-
-    if (facilityList.length === 0) {
-        document.getElementById("chartDisplay").textContent =
-            "No facilities with valid latitude and longitude were found.";
-        return;
-    }
-
-    // Create map markers
-    const chartData = [{
-        type: "scattergeo",
-        mode: "markers",
-        lat: facilityList.map(f => f.latitude),
-        lon: facilityList.map(f => f.longitude),
-
-        text: facilityList.map(f => f.name),
-
-        customdata: facilityList.map(f => [
-            f.state,
-            f.emissions
-        ]),
-
-        marker: {
-            size: facilityList.map(f =>
-                Math.max(7, Math.min(22, 7 + Math.sqrt(Math.max(0, f.emissions)) / 100))
-            ),
-            color: facilityList.map(f => f.emissions),
-            colorscale: "Greens",
-            showscale: true,
-            colorbar: {
-                title: "CO2 Emissions"
-            },
-            opacity: 0.75,
-            line: {
-                color: "#1f5b3b",
-                width: 1
+        document.getElementById("addStateBtn").addEventListener("click", () => {
+            const picker = document.getElementById("addStatePicker");
+            const st = picker.value;
+            if (!st) return;
+            if (!selectedStates.includes(st)) {
+                selectedStates.push(st);
+                document.getElementById("stateFilter").value = "all";
+                renderSelectedStateChips();
+                applyVisualizationFilters();
             }
-        },
-
-        hovertemplate:
-            "<b>%{text}</b><br>" +
-            "State: %{customdata[0]}<br>" +
-            "CO2 Emissions: %{customdata[1]:,.2f} short tons<br>" +
-            "Latitude: %{lat:.4f}<br>" +
-            "Longitude: %{lon:.4f}" +
-            "<extra></extra>"
-    }];
-
-    const layout = {
-        title: "EPA Facility Locations Across the United States",
-
-        geo: {
-            scope: "usa",
-            projection: {
-                type: "albers usa"
-            },
-            showland: true,
-            landcolor: "#edf3ea",
-            showlakes: true,
-            lakecolor: "#ffffff",
-            subunitcolor: "#b7c9b8",
-            countrycolor: "#b7c9b8"
-        },
-
-        height: 550,
-
-        margin: {
-            l: 20,
-            r: 20,
-            t: 70,
-            b: 20
-        }
-    };
-
-    document.getElementById("chartDisplay").innerHTML = "";
-
-    Plotly.newPlot("chartDisplay", chartData, layout, {
-        responsive: true
-    });
-}
-
-
-function createEmissionsScatter(data) {
-
-    // Collect valid gross load and emissions values
-    const validRecords = data.filter(record => {
-
-        const load = Number(record.gross_load_mwh);
-        const emissions = Number(record.co2_mass_short_tons);
-
-        return (
-            record.gross_load_mwh !== null &&
-            record.co2_mass_short_tons !== null &&
-            Number.isFinite(load) &&
-            Number.isFinite(emissions) &&
-            load >= 0 &&
-            emissions >= 0
-        );
-    });
-
-    const grossLoad = validRecords.map(record =>
-        Number(record.gross_load_mwh)
-    );
-
-    const emissions = validRecords.map(record =>
-        Number(record.co2_mass_short_tons)
-    );
-
-    // Create scatter plot
-    const chartData = [{
-        x: grossLoad,
-        y: emissions,
-        type: "scatter",
-        mode: "markers",
-        name: "Facilities / Units",
-        marker: {
-            color: "#477a55",
-            size: 7,
-            opacity: 0.6
-        },
-        text: validRecords.map(record =>
-            record.facility_name || "Unknown Facility"
-        ),
-        hovertemplate:
-            "Facility: %{text}<br>" +
-            "Gross Load: %{x:,.2f} MWh<br>" +
-            "CO2 Emissions: %{y:,.2f} short tons" +
-            "<extra></extra>"
-    }];
-
-    const layout = {
-        title: "Gross Load vs. CO2 Emissions",
-        xaxis: {
-            title: "Gross Load (MWh)",
-            rangemode: "tozero"
-        },
-        yaxis: {
-            title: "CO2 Emissions (Short Tons)",
-            rangemode: "tozero"
-        },
-        height: 500,
-        hovermode: "closest",
-        margin: {
-            l: 100,
-            r: 40,
-            t: 70,
-            b: 80
-        }
-    };
-
-    // Clear previous chart
-    document.getElementById("chartDisplay").innerHTML = "";
-
-    // Display scatter plot
-    Plotly.newPlot("chartDisplay", chartData, layout, {
-        responsive: true
-    });
-
-    console.log("Scatter plot records:", validRecords.length);
-}
-
-// ========================================
-// POPULATE FILTER OPTIONS
-// ========================================
-
-let filteredVisualizationData = [];
-
-function populateFilters(data) {
-
-    const yearFilter = document.getElementById("yearFilter");
-    const stateFilter = document.getElementById("stateFilter");
-    const fuelFilter = document.getElementById("fuelFilter");
-
-    // Get unique values from the database records
-    const years = [...new Set(
-        data.map(record => record.reporting_year)
-            .filter(value => value !== null && value !== undefined && value !== "")
-    )].sort((a, b) => Number(a) - Number(b));
-
-    const states = [...new Set(
-        data.map(record => record.state)
-            .filter(value => value)
-    )].sort();
-
-    const fuels = [...new Set(
-        data.map(record => record.primary_fuel_type)
-            .filter(value => value)
-    )].sort();
-
-    // Add year options
-    yearFilter.innerHTML = '<option value="all">All Years</option>';
-
-    years.forEach(year => {
-        yearFilter.add(new Option(year, year));
-    });
-
-    // Add state options
-    stateFilter.innerHTML = '<option value="all">All States</option>';
-
-    states.forEach(state => {
-        stateFilter.add(new Option(state, state));
-    });
-
-    // Add fuel options
-    fuelFilter.innerHTML = '<option value="all">All Fuel Types</option>';
-
-    fuels.forEach(fuel => {
-        fuelFilter.add(new Option(fuel, fuel));
-    });
-}
-
-
-// ========================================
-// APPLY SELECTED FILTERS
-// ========================================
-
-function applyVisualizationFilters() {
-
-    const selectedYear = document.getElementById("yearFilter").value;
-    const selectedState = document.getElementById("stateFilter").value;
-    const selectedFuel = document.getElementById("fuelFilter").value;
-
-    filteredVisualizationData = visualizationData.filter(record => {
-
-        const yearMatches =
-            selectedYear === "all" ||
-            String(record.reporting_year) === selectedYear;
-
-        const stateMatches =
-            selectedState === "all" ||
-            record.state === selectedState;
-
-        const fuelMatches =
-            selectedFuel === "all" ||
-            record.primary_fuel_type === selectedFuel;
-
-        return yearMatches && stateMatches && fuelMatches;
-    });
-
-    // Update the record count
-    document.getElementById("recordCount").textContent =
-        `Records displayed: ${filteredVisualizationData.length} of ${visualizationData.length}`;
-
-    // Update the selected chart
-    renderSelectedVisualization();
-}
-function exportVisualizationCSV() {
-    if (!filteredVisualizationData.length) {
-        alert("There is no data available to export.");
-        return;
-    }
-
-    const headers = Object.keys(filteredVisualizationData[0]);
-
-    const csvRows = [
-        headers.join(","),
-        ...filteredVisualizationData.map(record =>
-            headers.map(header => {
-                const value = record[header] ?? "";
-                return `"${String(value).replace(/"/g, '""')}"`;
-            }).join(",")
-        )
-    ];
-
-    const csvContent = csvRows.join("\n");
-
-    const blob = new Blob([csvContent], {
-        type: "text/csv;charset=utf-8;"
-    });
-
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement("a");
-
-    link.href = url;
-    link.download = "epa_visualization_data.csv";
-
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-
-    URL.revokeObjectURL(url);
-}
-
-function renderSelectedVisualization() {
-
-    const selector = document.getElementById("chartSelector");
-    const selectedChart = selector.value;
-    const display = document.getElementById("chartDisplay");
-
-    // Clear the previous chart
-    Plotly.purge("chartDisplay");
-
-    // Display the selected visualization
-    switch (selectedChart) {
-
-        case "trend":
-            createEmissionsTrendChart(filteredVisualizationData);
-            break;
-
-        case "state":
-    createStateComparisonChart(filteredVisualizationData);
-    break;
-
-        case "fuel":
-    createFuelComparisonChart(filteredVisualizationData);
-    break;
-
-        case "histogram":
-    createEmissionsHistogram(filteredVisualizationData);
-    break;
-
-        case "box":
-    createEmissionsBoxPlot(filteredVisualizationData);
-    break;
-
-        case "scatter":
-    createEmissionsScatter(filteredVisualizationData);
-    break;
-
-        case "heatmap":
-    createCorrelationHeatmap(filteredVisualizationData);
-    break;
-
-       case "ranking":
-    createFacilityRanking(filteredVisualizationData);
-    break;
-
-       case "map":
-    createFacilityMap(filteredVisualizationData);
-    break;
-    }
-}
-
-
-        
-async function loadVisualizationData() {
-
-    const status = document.getElementById("apiStatus");
-    const recordCount = document.getElementById("recordCount");
-
-    try {
-        const response = await fetch("/api/visualization/data");
-
-        if (!response.ok) {
-            throw new Error(`Server returned status ${response.status}`);
-        }
-
-        const result = await response.json();
-
-        visualizationData = Array.isArray(result)
-            ? result
-            : result.data;
-
-        if (!Array.isArray(visualizationData)) {
-            throw new Error("The API response did not contain a data array.");
-        }
-
-        status.textContent =
-            "Successfully connected to the visualization API.";
-
-        status.style.color = "#1f5b3b";
-
-        recordCount.textContent =
-            `Records loaded: ${visualizationData.length}`;
-
-        console.log("Visualization data:", visualizationData);
-        // Populate dropdown filter options
-populateFilters(visualizationData);
-populateComparisonOptions();
-// Initially display all records
-filteredVisualizationData = [...visualizationData];
-
-// Display the default chart
-renderSelectedVisualization();
-
-        // Check the first record and its field names
-        console.log("First record:", visualizationData[0]);
-
-        // Display the default selected chart
-        renderSelectedVisualization();
-
-    } catch (error) {
-
-        status.textContent = "Could not load visualization data.";
-        status.style.color = "red";
-
-        recordCount.textContent = error.message;
-
-        console.error("Visualization API error:", error);
-    }
-}
-
-// Listen for dropdown changes
-document.getElementById("chartSelector").addEventListener(
-    "change",
-    renderSelectedVisualization
-);
-
-// Load data when the page opens
-loadVisualizationData();
-
-// Update charts whenever a filter changes
-document.getElementById("yearFilter").addEventListener(
-    "change", applyVisualizationFilters
-);
-
-document.getElementById("stateFilter").addEventListener(
-    "change", applyVisualizationFilters
-);
-
-document.getElementById("fuelFilter").addEventListener(
-    "change", applyVisualizationFilters
-);
-
-// Reset all filters
-document.getElementById("resetFilters").addEventListener("click", () => {
-
-    document.getElementById("yearFilter").value = "all";
-    document.getElementById("stateFilter").value = "all";
-    document.getElementById("fuelFilter").value = "all";
-
-    applyVisualizationFilters();
-});
-// Comparison category listener
-document.getElementById("comparisonCategory").addEventListener(
-    "change",
-    populateComparisonOptions
-);
-// Run comparison when button is clicked
-document.getElementById("runComparison").addEventListener(
-    "click",
-    runDataComparison
-);
-// Add comparison group
-document.getElementById("addGroup").addEventListener(
-    "click",
-    () => {
-
-        if (comparisonGroupCount >= 6) {
-            alert("You can compare up to 6 groups.");
-            return;
-        }
-
-        comparisonGroupCount++;
-        renderComparisonGroups();
-    }
-);
-
-// Remove comparison group
-document.getElementById("removeGroup").addEventListener(
-    "click",
-    () => {
-
-        if (comparisonGroupCount <= 2) {
-            alert("You must compare at least 2 groups.");
-            return;
-        }
-
-        comparisonGroupCount--;
-        renderComparisonGroups();
-    }
-);
-document.getElementById("exportCSV").addEventListener(
-    "click",
-    exportVisualizationCSV
-);
+            picker.value = "";
+        });
+
+        document.getElementById("clearStatesBtn").addEventListener("click", () => {
+            selectedStates = [];
+            renderSelectedStateChips();
+            applyVisualizationFilters();
+        });
+
+        document.getElementById("addYearBtn").addEventListener("click", () => {
+            const picker = document.getElementById("addYearPicker");
+            const yr = picker.value;
+            if (!yr) return;
+            if (!selectedYears.includes(yr)) {
+                selectedYears.push(yr);
+                selectedYears.sort((a, b) => Number(a) - Number(b));
+                document.getElementById("yearFilter").value = "all";
+                renderSelectedYearChips();
+                applyVisualizationFilters();
+            }
+            picker.value = "";
+        });
+
+        document.getElementById("clearYearsBtn").addEventListener("click", () => {
+            selectedYears = [];
+            renderSelectedYearChips();
+            applyVisualizationFilters();
+        });
+
+        document.getElementById("resetFilters").addEventListener("click", () => {
+            document.getElementById("yearFilter").value = "all";
+            document.getElementById("stateFilter").value = "all";
+            document.getElementById("fuelFilter").value = "all";
+            selectedStates = [];
+            selectedYears = [];
+            renderSelectedStateChips();
+            renderSelectedYearChips();
+            applyVisualizationFilters();
+        });
+
+        document.getElementById("comparisonCategory").addEventListener("change", populateComparisonOptions);
+        document.getElementById("runComparison").addEventListener("click", runDataComparison);
+
+        document.getElementById("addGroup").addEventListener("click", () => {
+            if (comparisonGroupCount >= 6) {
+                alert("You can compare up to 6 groups.");
+                return;
+            }
+            comparisonGroupCount++;
+            renderComparisonGroups(true);
+        });
+
+        document.getElementById("removeGroup").addEventListener("click", () => {
+            if (comparisonGroupCount <= 2) {
+                alert("You must compare at least 2 groups.");
+                return;
+            }
+            comparisonGroupCount--;
+            renderComparisonGroups(true);
+        });
+
+        document.getElementById("exportCSV").addEventListener("click", exportVisualizationCSV);
+
+        loadVisualizationData();
     </script>
 
 </body>

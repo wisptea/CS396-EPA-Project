@@ -116,7 +116,7 @@ def clean_epa_pipeline():
         for col in df_emiss_clean.columns:
             for target in numeric_targets:
                 if target in col:
-                    df_emiss_clean[col] = pd.to_numeric(df_emiss_clean[col], errors='coerce').fillna(0.0)
+                    df_emiss_clean[col] = pd.to_numeric(df_emiss_clean[col], errors='coerce')
 
         all_annual_dfs.append(df_emiss_clean)
 
@@ -205,7 +205,7 @@ def clean_epa_pipeline():
             hourly_numerics = ['gload_mwh', 'so2_mass_lbs', 'nox_mass_lbs', 'co2_mass_tons', 'heat_input_mmbtu']
             for col in hourly_numerics:
                 if col in clean_chunk.columns:
-                    clean_chunk[col] = pd.to_numeric(clean_chunk[col], errors='coerce').fillna(0.0)
+                    clean_chunk[col] = pd.to_numeric(clean_chunk[col], errors='coerce')
 
             if 'op_date' in clean_chunk.columns:
                 clean_chunk['op_date'] = pd.to_datetime(clean_chunk['op_date'], errors='coerce').dt.strftime('%Y-%m-%d')
@@ -288,7 +288,7 @@ def clean_epa_pipeline():
             ]
             for col in daily_numerics:
                 if col in clean_chunk.columns:
-                    clean_chunk[col] = pd.to_numeric(clean_chunk[col], errors='coerce').fillna(0.0)
+                    clean_chunk[col] = pd.to_numeric(clean_chunk[col], errors='coerce')
 
             if 'op_date' in clean_chunk.columns:
                 clean_chunk['op_date'] = pd.to_datetime(clean_chunk['op_date'], errors='coerce').dt.strftime('%Y-%m-%d')

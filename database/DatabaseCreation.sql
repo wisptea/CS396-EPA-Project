@@ -1,9 +1,6 @@
 CREATE DATABASE IF NOT EXISTS epadata;
 USE epadata;
 
-USE epadata;
-ALTER TABLE Emissions_TRACI_Impacts MODIFY COLUMN calculated_impact_value DECIMAL(24, 6) NOT NULL;
-
 -- 1. DATASET METADATA TABLE (Batch & Provenance Tracking)
 CREATE TABLE IF NOT EXISTS Dataset_Metadata (
     metadata_id INT AUTO_INCREMENT PRIMARY KEY,
@@ -30,11 +27,13 @@ CREATE TABLE IF NOT EXISTS Measurement_Methods (
 -- 3. TRACI FACTORS LOOKUP TABLE
 CREATE TABLE IF NOT EXISTS TRACI_Factors (
     traci_id INT AUTO_INCREMENT PRIMARY KEY,
-    substance VARCHAR(255) NOT NULL,    -- e.g., 'SO2', 'NOx', 'CO2'
+    traci_version VARCHAR(20) DEFAULT '2.2',
+    substance VARCHAR(255) NOT NULL,    -- e.g., 'Carbon dioxide', 'Sulfur dioxide', 'Nitrogen oxides'
     cas_number VARCHAR(50),
-    category VARCHAR(100) NOT NULL,     -- e.g., 'Acidification', 'Global Warming', 'Smog'
-    factor DECIMAL(14, 6) NOT NULL,     -- Impact multiplier value
-    unit VARCHAR(50) NOT NULL,            -- e.g., 'kg SO2 eq / kg', 'kg CO2 eq / kg'
+    medium VARCHAR(50) DEFAULT 'Air',
+    category VARCHAR(100) NOT NULL,     -- e.g., 'Acidification', 'Global Warming', 'Smog Formation'
+    factor DECIMAL(18, 8) NOT NULL,     -- Impact multiplier value
+    unit VARCHAR(50) NOT NULL,            -- e.g., 'kg CO2 eq / kg', 'kg SO2 eq / kg'
     UNIQUE KEY uq_substance_category (substance, category)
 );
 
@@ -178,14 +177,7 @@ CREATE TABLE IF NOT EXISTS Emissions_TRACI_Impacts (
     UNIQUE KEY uq_hourly_traci (hourly_emission_id, traci_id)
 );
 
--- INITIAL SEED DATA FOR MEASUREMENT METHODS
-INSERT IGNORE INTO Measurement_Methods (method_code, method_name, data_tier, method_description) VALUES
-('CEMS', 'Continuous Emission Monitoring System', 'Primary', 'Direct real-time measurement via installed stack monitors.'),
-('SUB', 'Missing Data Substitution', 'Substitute', 'EPA Part 75 conservative value substitution for system downtime.'),
-('APP_D', 'Appendix D Fuel Sampling', 'Calculated', 'Mass flow meter and fuel sampling protocol for oil/gas units.'),
-('APP_E', 'Appendix E NOx Estimation', 'Calculated', 'NOx correlation curve method for gas-fired peaking units.'),
-('DEFAULT', 'Default Emission Factor', 'Estimated', 'Standard default EPA emission factor applied based on fuel type.');
-
+-- 10. UPLOADED DATASETS TABLE
 CREATE TABLE IF NOT EXISTS Uploaded_Datasets (
     upload_id INT AUTO_INCREMENT PRIMARY KEY,
     file_name VARCHAR(255) NOT NULL,
@@ -195,3 +187,20 @@ CREATE TABLE IF NOT EXISTS Uploaded_Datasets (
     file_data LONGTEXT,
     uploaded_at DATETIME DEFAULT CURRENT_TIMESTAMP
 );
+
+-- INITIAL SEED DATA FOR MEASUREMENT METHODS
+INSERT IGNORE INTO Measurement_Methods (method_code, method_name, data_tier, method_description) VALUES
+('CEMS', 'Continuous Emission Monitoring System', 'Primary', 'Direct real-time measurement via installed stack monitors.'),
+('SUB', 'Missing Data Substitution', 'Substitute', 'EPA Part 75 conservative value substitution for system downtime.'),
+('APP_D', 'Appendix D Fuel Sampling', 'Calculated', 'Mass flow meter and fuel sampling protocol for oil/gas units.'),
+('APP_E', 'Appendix E NOx Estimation', 'Calculated', 'NOx correlation curve method for gas-fired peaking units.'),
+('DEFAULT', 'Default Emission Factor', 'Estimated', 'Standard default EPA emission factor applied based on fuel type.');
+
+-- INITIAL SEED DATA FOR TRACI 2.2 FACTORS
+INSERT IGNORE INTO TRACI_Factors (traci_version, substance, cas_number, medium, category, factor, unit) VALUES
+('2.2', 'Carbon dioxide', '000124-38-9', 'Air', 'Global Warming', 1.00000000, 'kg CO2 eq / kg'),
+('2.2', 'Sulfur dioxide', '007446-09-5', 'Air', 'Acidification', 1.00000000, 'kg SO2 eq / kg'),
+('2.2', 'Sulfur dioxide', '007446-09-5', 'Air', 'Human Health Particulate', 0.14500000, 'kg PM2.5 eq / kg'),
+('2.2', 'Nitrogen oxides', '010102-44-0', 'Air', 'Smog Formation', 24.80000000, 'kg O3 eq / kg'),
+('2.2', 'Nitrogen oxides', '010102-44-0', 'Air', 'Acidification', 0.70000000, 'kg SO2 eq / kg'),
+('2.2', 'Nitrogen oxides', '010102-44-0', 'Air', 'Human Health Particulate', 0.01560000, 'kg PM2.5 eq / kg');

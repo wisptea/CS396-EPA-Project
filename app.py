@@ -1,1787 +1,1494 @@
-import os
 import csv
 import io
-import re
 import json
-import pandas as pd
-import numpy as np
-from flask import Flask, jsonify, request, render_template, send_file
-from flask_cors import CORS
+import math
+import os
+from datetime import datetime
+from urllib.parse import urlparse
+
 import mysql.connector
+from mysql.connector import Error
+import pandas as pd
 from dotenv import load_dotenv
-from openpyxl import Workbook
+from flask import Flask, Response, jsonify, render_template, request
+from werkzeug.exceptions import HTTPException
 
-from sklearn.ensemble import RandomForestRegressor
-from sklearn.impute import SimpleImputer
-from sklearn.linear_model import Ridge
-from sklearn.metrics import mean_absolute_error, mean_squared_error, r2_score
-from sklearn.pipeline import Pipeline
-from sklearn.preprocessing import StandardScaler
+from analytics import (
+    calculate_derived_indicators,
+    compute_descriptive_stats,
+    compute_grouped_stats,
+    compute_traci_impacts,
+    get_missing_value_summary,
+)
 
-from analytics import calculate_derived_indicators, get_missing_value_summary
-from prediction import run_co2_prediction_pipeline
+from prediction import (
+    PIPELINE_VERSION,
+    run_co2_prediction_pipeline,
+    run_sensitivity_and_scenarios,
+)
 
-# ============================================================
-# LOAD ENVIRONMENT VARIABLES
-# ============================================================
+from NatLangSearch import build_where_clause, get_sorting_sql, parse_natural_language_query
+from prediction import run_co2_prediction_pipeline, run_sensitivity_and_scenarios
 
 load_dotenv()
 
-
-# ============================================================
-# CREATE FLASK APPLICATION
-# ============================================================
-
 app = Flask(__name__)
-CORS(app)
+# Flask >= 2.3 ignores the JSON_SORT_KEYS config key; use the JSON provider instead.
+if hasattr(app, "json"):
+    app.json.sort_keys = False
+else:  # very old Flask
+    app.config["JSON_SORT_KEYS"] = False
 
-
-# ============================================================
-# DATABASE CONNECTION
-# ============================================================
 
 def get_db_connection():
+    """Connects to MySQL using either MYSQL_URL / DATABASE_URL or individual DB_* vars."""
+    db_url = os.getenv("MYSQL_URL") or os.getenv("DATABASE_URL")
+    if db_url:
+        parsed = urlparse(db_url)
+        return mysql.connector.connect(
+            host=parsed.hostname or "localhost",
+            port=parsed.port or 3306,
+            user=parsed.username or "root",
+            password=parsed.password or "",
+            database=(parsed.path or "/epadata").lstrip("/"),
+            autocommit=True,
+        )
+
     return mysql.connector.connect(
-        host="localhost",
-        user="root",
-        password=os.getenv("DB_PASSWORD"),
-        database="epadata"
+        host=os.getenv("DB_HOST", "localhost"),
+        port=int(os.getenv("DB_PORT", 3306)),
+        user=os.getenv("DB_USER", "root"),
+        password=os.getenv("DB_PASSWORD", ""),
+        database=os.getenv("DB_NAME", "epadata"),
+        autocommit=True,
     )
 
 
-# ============================================================
-# WEB PAGE ROUTES
-# ============================================================
+def ensure_tables_exist():
+    """Ensures Uploaded_Datasets exists even on older DB instances."""
+    conn = None
+    try:
+        conn = get_db_connection()
+        cursor = conn.cursor()
+        cursor.execute("""
+            CREATE TABLE IF NOT EXISTS Uploaded_Datasets (
+                upload_id INT AUTO_INCREMENT PRIMARY KEY,
+                file_name VARCHAR(255) NOT NULL,
+                file_type VARCHAR(50),
+                total_records INT,
+                status VARCHAR(50) DEFAULT 'Imported',
+                file_data LONGTEXT,
+                uploaded_at DATETIME DEFAULT CURRENT_TIMESTAMP
+            )
+        """)
+        cursor.close()
+    except Exception:
+        pass
+    finally:
+        if conn and conn.is_connected():
+            conn.close()
 
-@app.route('/')
+
+ensure_tables_exist()
+
+
+# ==========================================
+# SHARED JSON RESPONSE HELPERS
+# ==========================================
+# Every JSON endpoint returns the same envelope so the templates can rely on a
+# single contract:  {"status": "success" | "error", "data": ..., ...metadata}
+def json_ok(payload=None, **meta):
+    body = {"status": "success"}
+    if payload is not None:
+        body["data"] = payload
+    body.update(meta)
+    return jsonify(body)
+
+
+def json_err(message, code=400, **meta):
+    body = {"status": "error", "message": message, "error": message}
+    body.update(meta)
+    return jsonify(body), code
+
+
+@app.errorhandler(Exception)
+def handle_unexpected_error(exc):
+    """API routes always answer with the JSON envelope, never an HTML error page.
+
+    Without this, any non-MySQL exception (e.g. a scikit-learn/pandas error inside the
+    prediction pipeline) returns Flask's HTML 500 page and the front end fails with
+    "Unexpected token '<'" instead of showing the real message.
+    """
+    if not request.path.startswith("/api/"):
+        if isinstance(exc, HTTPException):
+            return exc
+        raise exc
+    if isinstance(exc, HTTPException):
+        return json_err(exc.description or exc.name, exc.code or 500)
+    app.logger.exception("Unhandled error on %s", request.path)
+    return json_err(f"Server error: {exc}", 500)
+
+
+def records_from_df(df):
+    """DataFrame -> JSON-safe list of dicts (NaN becomes null, not invalid JSON)."""
+    if df is None or df.empty:
+        return []
+    clean = df.astype(object).where(pd.notnull(df), None)
+    return clean.to_dict(orient="records")
+
+
+def parse_pagination(args, default_limit=25, max_limit=500):
+    """Reads page/limit query params and returns (page, limit, offset)."""
+    try:
+        page = max(1, int(args.get("page", 1)))
+    except (TypeError, ValueError):
+        page = 1
+    try:
+        limit = int(args.get("limit", default_limit))
+    except (TypeError, ValueError):
+        limit = default_limit
+    limit = max(1, min(limit, max_limit))
+    return page, limit, (page - 1) * limit
+
+
+# ==========================================
+# HTML PAGE ROUTES
+# ==========================================
+# Endpoint names must match the url_for() calls used in templates/.
+@app.route("/")
 def home():
-    return render_template('Homepage.html')
+    return render_template("Homepage.html")
+
+
+@app.route("/explore")
+def explorer():
+    return render_template("Explorepage.html")
+
+
+@app.route("/retrieve")
+def retrieval():
+    return render_template("retrievelpage.html")
+
+
+@app.route("/analysis")
+def analysis():
+    return render_template("Analysis.html")
+
+
+@app.route("/visualization")
+def visualization():
+    return render_template("Visualization.html")
+
+
+@app.route("/prediction")
+def prediction():
+    return render_template("Prediction.html")
+
+
+@app.route("/upload")
+def upload():
+    return render_template("Uploadpage.html")
+
+
+@app.route("/download")
+def download():
+    return render_template("Download.html")
+
 
 @app.route("/facility-detail")
-def facility_detail():
+def facility():
     return render_template("Facility-detail.html")
 
-@app.route('/explorer')
-def explorer():
-    connection = get_db_connection()
-    cursor = connection.cursor(dictionary=True)
 
-    cursor.execute("SELECT * FROM Facilities LIMIT 100")
-    facilities = cursor.fetchall()
+# ==========================================
+# SHARED FILTER & DATA QUERY HELPER
+# ==========================================
+def collect_filter_params(args):
+    """Normalizes filter arguments across search, analytics, TRACI, prediction, and export."""
+    filters = {}
 
-    cursor.close()
-    connection.close()
+    if args.get("state"):
+        filters["state"] = args.get("state").strip().upper()
+    if args.get("facility_id"):
+        try:
+            filters["facility_id"] = int(args.get("facility_id"))
+        except ValueError:
+            pass
+    if args.get("facility_name"):
+        filters["facility_name"] = args.get("facility_name").strip()
+    if args.get("unit_id"):
+        filters["unit_id"] = args.get("unit_id").strip()
+    if args.get("unit_type"):
+        filters["unit_type"] = args.get("unit_type").strip()
+    if args.get("fuel"):
+        filters["fuel"] = args.get("fuel").strip()
+    if args.get("program_code"):
+        filters["program_code"] = args.get("program_code").strip()
+    if args.get("controls"):
+        filters["controls"] = args.get("controls").strip()
 
-    return render_template(
-        'Explorepage.html',
-        facilities=facilities
-    )
+    # Single year or year range
+    if args.get("year"):
+        try:
+            filters["year"] = int(args.get("year"))
+        except ValueError:
+            pass
+    if args.get("year_from"):
+        try:
+            filters["year_from"] = int(args.get("year_from"))
+        except ValueError:
+            pass
+    if args.get("year_to"):
+        try:
+            filters["year_to"] = int(args.get("year_to"))
+        except ValueError:
+            pass
 
-@app.route('/retrieval')
-def retrieval():
-    return render_template('retrievelpage.html')
+    float_fields = [
+        "min_co2", "max_co2", "min_so2", "max_so2",
+        "min_nox", "max_nox", "min_op_time", "min_gross_load"
+    ]
+    for ff in float_fields:
+        if args.get(ff) not in (None, ""):
+            try:
+                filters[ff] = float(args.get(ff))
+            except ValueError:
+                pass
 
-@app.route('/download')
-def download():
-    return render_template('Download.html')
+    return filters
 
-@app.route('/facility')
-def facility():
-    return render_template('Facility-detail.html')
 
-@app.route('/upload')
-def upload():
-    return render_template('Uploadpage.html')
+def build_extended_where(filters):
+    """Builds parameterized WHERE clause supporting year ranges, controls, unit_type, and thresholds."""
+    clauses = []
+    params = []
 
-@app.route('/visualization')
-def visualization():
-    return render_template('Visualization.html')
+    if filters.get("state"):
+        clauses.append("f.state = %s")
+        params.append(filters["state"])
+    if filters.get("facility_id") is not None:
+        clauses.append("f.facility_id = %s")
+        params.append(filters["facility_id"])
+    if filters.get("facility_name"):
+        clauses.append("f.facility_name LIKE %s")
+        params.append(f"%{filters['facility_name']}%")
+    if filters.get("unit_id"):
+        clauses.append("e.unit_id LIKE %s")
+        params.append(f"%{filters['unit_id']}%")
+    if filters.get("unit_type"):
+        clauses.append("u.unit_type LIKE %s")
+        params.append(f"%{filters['unit_type']}%")
+    if filters.get("fuel"):
+        clauses.append("e.primary_fuel_type LIKE %s")
+        params.append(f"%{filters['fuel']}%")
+    if filters.get("program_code"):
+        clauses.append("e.program_code LIKE %s")
+        params.append(f"%{filters['program_code']}%")
+    if filters.get("controls"):
+        c_like = f"%{filters['controls']}%"
+        clauses.append("(u.so2_controls LIKE %s OR u.nox_controls LIKE %s OR u.pm_controls LIKE %s OR e.hg_controls LIKE %s)")
+        params.extend([c_like, c_like, c_like, c_like])
 
-# ============================================================
-# DATASET STATISTICS
-# ============================================================
+    if filters.get("year") is not None:
+        clauses.append("e.reporting_year = %s")
+        params.append(filters["year"])
+    if filters.get("year_from") is not None:
+        clauses.append("e.reporting_year >= %s")
+        params.append(filters["year_from"])
+    if filters.get("year_to") is not None:
+        clauses.append("e.reporting_year <= %s")
+        params.append(filters["year_to"])
 
-@app.route('/api/stats', methods=['GET'])
-def get_stats():
+    if filters.get("min_co2") is not None:
+        clauses.append("e.co2_mass_short_tons >= %s")
+        params.append(filters["min_co2"])
+    if filters.get("max_co2") is not None:
+        clauses.append("e.co2_mass_short_tons <= %s")
+        params.append(filters["max_co2"])
+    if filters.get("min_so2") is not None:
+        clauses.append("e.so2_mass_short_tons >= %s")
+        params.append(filters["min_so2"])
+    if filters.get("max_so2") is not None:
+        clauses.append("e.so2_mass_short_tons <= %s")
+        params.append(filters["max_so2"])
+    if filters.get("min_nox") is not None:
+        clauses.append("e.nox_mass_short_tons >= %s")
+        params.append(filters["min_nox"])
+    if filters.get("max_nox") is not None:
+        clauses.append("e.nox_mass_short_tons <= %s")
+        params.append(filters["max_nox"])
+    if filters.get("min_op_time") is not None:
+        clauses.append("e.sum_of_the_operating_time >= %s")
+        params.append(filters["min_op_time"])
+    if filters.get("min_gross_load") is not None:
+        clauses.append("e.gross_load_mwh >= %s")
+        params.append(filters["min_gross_load"])
+
+    where_sql = ("WHERE " + " AND ".join(clauses)) if clauses else ""
+    return where_sql, params
+
+
+def fetch_emissions_dataframe(filters, limit=100000):
+    """Fetches joined Facilities + Units + Annual_Emissions records into a DataFrame."""
+    where_sql, params = build_extended_where(filters)
+    limit_sql = f"LIMIT {int(limit)}" if limit else ""
+
+    query = f"""
+        SELECT
+            e.emission_id,
+            f.facility_id,
+            f.facility_name,
+            f.state,
+            f.county,
+            f.latitude,
+            f.longitude,
+            f.source_category,
+            e.unit_id,
+            u.unit_type,
+            u.so2_controls,
+            u.nox_controls,
+            u.pm_controls,
+            e.hg_controls,
+            e.program_code,
+            e.reporting_year,
+            e.operating_time_count,
+            e.sum_of_the_operating_time,
+            e.gross_load_mwh,
+            e.steam_load_1000_lb,
+            e.heat_input_mmbtu,
+            e.primary_fuel_type,
+            e.secondary_fuel_type,
+            e.co2_mass_short_tons,
+            e.co2_rate_short_tons_mmbtu,
+            e.so2_mass_short_tons,
+            e.so2_rate_lbs_mmbtu,
+            e.nox_mass_short_tons,
+            e.nox_rate_lbs_mmbtu,
+            m.dataset_name,
+            m.data_source
+        FROM Annual_Emissions e
+        JOIN Facilities f ON e.facility_id = f.facility_id
+        LEFT JOIN Units u ON e.facility_id = u.facility_id AND e.unit_id = u.unit_id
+        LEFT JOIN Dataset_Metadata m ON e.metadata_id = m.metadata_id
+        {where_sql}
+        ORDER BY e.reporting_year DESC, e.co2_mass_short_tons DESC
+        {limit_sql}
+    """
+    conn = get_db_connection()
     try:
-        conn = get_db_connection()
         cursor = conn.cursor(dictionary=True)
-
-        cursor.execute("SELECT COUNT(*) AS total_facilities FROM Facilities")
-        total_facilities = cursor.fetchone()['total_facilities']
-
-        cursor.execute("SELECT COUNT(*) AS total_units FROM Units")
-        total_units = cursor.fetchone()['total_units']
-
-        cursor.execute("SELECT COUNT(*) AS total_records FROM Annual_Emissions")
-        total_records = cursor.fetchone()['total_records']
-
-        cursor.execute("SELECT COUNT(*) AS total_daily FROM Daily_Emissions")
-        total_daily = cursor.fetchone()['total_daily']
-
-        cursor.execute("SELECT COUNT(*) AS total_hourly FROM Hourly_Emissions")
-        total_hourly = cursor.fetchone()['total_hourly']
-
+        cursor.execute(query, params)
+        rows = cursor.fetchall()
         cursor.close()
-        conn.close()
-
-        return jsonify({
-            "status": "success",
-            "data": {
-                "facilities": total_facilities,
-                "units": total_units,
-                "annual_emissions_records": total_records,
-                "daily_emissions_records": total_daily,
-                "hourly_emissions_records": total_hourly
-            }
-        }), 200
-
-    except Exception as e:
-        return jsonify({
-            "status": "error",
-            "message": str(e)
-        }), 500
-
-
-# ============================================================
-# FACILITIES
-# ============================================================
-
-@app.route('/api/facilities', methods=['GET'])
-def get_facilities():
-    try:
-        search = request.args.get('search', '').strip()
-        state = request.args.get('state', '').strip()
-
-        page = max(1, int(request.args.get('page', 1)))
-        limit = max(1, min(100, int(request.args.get('limit', 20))))
-        offset = (page - 1) * limit
-
-        conn = get_db_connection()
-        cursor = conn.cursor(dictionary=True)
-
-        where_clauses = []
-        params = []
-
-        if search:
-            where_clauses.append("facility_name LIKE %s")
-            params.append(f"%{search}%")
-
-        if state:
-            where_clauses.append("state = %s")
-            params.append(state)
-
-        where_sql = "WHERE " + " AND ".join(where_clauses) if where_clauses else ""
-
-        count_query = f"SELECT COUNT(*) AS total FROM Facilities {where_sql}"
-        cursor.execute(count_query, params)
-        total_records = cursor.fetchone()['total']
-
-        query = f"""
-            SELECT *
-            FROM Facilities
-            {where_sql}
-            ORDER BY facility_name ASC
-            LIMIT %s OFFSET %s
-        """
-
-        cursor.execute(query, params + [limit, offset])
-        facilities = cursor.fetchall()
-
-        cursor.close()
-        conn.close()
-
-        return jsonify({
-            "status": "success",
-            "page": page,
-            "limit": limit,
-            "total_records": total_records,
-            "total_pages": max(1, (total_records + limit - 1) // limit),
-            "data": facilities
-        }), 200
-
-    except Exception as e:
-        return jsonify({
-            "status": "error",
-            "message": str(e)
-        }), 500
-
-
-# ============================================================
-# SINGLE FACILITY
-# ============================================================
-
-@app.route('/api/facilities/<int:facility_id>', methods=['GET'])
-def get_facility_by_id(facility_id):
-    try:
-        conn = get_db_connection()
-        cursor = conn.cursor(dictionary=True)
-
-        cursor.execute(
-            "SELECT * FROM Facilities WHERE facility_id = %s",
-            (facility_id,)
-        )
-        facility = cursor.fetchone()
-
-        if not facility:
-            cursor.close()
+        return pd.DataFrame(rows)
+    finally:
+        if conn and conn.is_connected():
             conn.close()
-            return jsonify({
-                "status": "error",
-                "message": "Facility not found"
-            }), 404
-
-        cursor.execute(
-            "SELECT * FROM Units WHERE facility_id = %s",
-            (facility_id,)
-        )
-        units = cursor.fetchall()
-        facility['units'] = units
-
-        cursor.close()
-        conn.close()
-
-        return jsonify({
-            "status": "success",
-            "data": facility
-        }), 200
-
-    except Exception as e:
-        return jsonify({
-            "status": "error",
-            "message": str(e)
-        }), 500
 
 
-# ============================================================
-# ANNUAL EMISSIONS
-# ============================================================
-
-@app.route('/api/emissions', methods=['GET'])
-def get_emissions():
-    try:
-        year = request.args.get('year')
-        fuel_type = request.args.get('fuel_type')
-        facility_id = request.args.get('facility_id')
-
-        page = max(1, int(request.args.get('page', 1)))
-        limit = max(1, min(100, int(request.args.get('limit', 20))))
-        offset = (page - 1) * limit
-
-        conn = get_db_connection()
-        cursor = conn.cursor(dictionary=True)
-
-        where_clauses = []
-        params = []
-
-        if year:
-            where_clauses.append("e.reporting_year = %s")
-            params.append(int(year))
-
-        if fuel_type:
-            where_clauses.append("e.primary_fuel_type = %s")
-            params.append(fuel_type)
-
-        if facility_id:
-            where_clauses.append("e.facility_id = %s")
-            params.append(int(facility_id))
-
-        where_sql = "WHERE " + " AND ".join(where_clauses) if where_clauses else ""
-
-        count_query = f"SELECT COUNT(*) AS total FROM Annual_Emissions e {where_sql}"
-        cursor.execute(count_query, params)
-        total_records = cursor.fetchone()['total']
-
-        query = f"""
-            SELECT e.*, f.facility_name, f.state
-            FROM Annual_Emissions e
-            JOIN Facilities f ON e.facility_id = f.facility_id
-            {where_sql}
-            ORDER BY e.reporting_year DESC, e.co2_mass_short_tons DESC
-            LIMIT %s OFFSET %s
-        """
-
-        cursor.execute(query, params + [limit, offset])
-        records = cursor.fetchall()
-
-        cursor.close()
-        conn.close()
-
-        return jsonify({
-            "status": "success",
-            "page": page,
-            "limit": limit,
-            "total_records": total_records,
-            "total_pages": max(1, (total_records + limit - 1) // limit),
-            "data": records
-        }), 200
-
-    except Exception as e:
-        return jsonify({
-            "status": "error",
-            "message": str(e)
-        }), 500
-
-
-# ============================================================
-# DAILY EMISSIONS
-# ============================================================
-
-@app.route('/api/emissions/daily', methods=['GET'])
-def get_daily_emissions():
-    try:
-        facility_id = request.args.get('facility_id')
-        unit_id = request.args.get('unit_id')
-        op_date = request.args.get('date')
-
-        page = max(1, int(request.args.get('page', 1)))
-        limit = max(1, min(100, int(request.args.get('limit', 20))))
-        offset = (page - 1) * limit
-
-        conn = get_db_connection()
-        cursor = conn.cursor(dictionary=True)
-
-        where_clauses = []
-        params = []
-
-        if facility_id:
-            where_clauses.append("d.facility_id = %s")
-            params.append(int(facility_id))
-
-        if unit_id:
-            where_clauses.append("d.unit_id = %s")
-            params.append(unit_id)
-
-        if op_date:
-            where_clauses.append("d.op_date = %s")
-            params.append(op_date)
-
-        where_sql = "WHERE " + " AND ".join(where_clauses) if where_clauses else ""
-
-        count_query = f"SELECT COUNT(*) AS total FROM Daily_Emissions d {where_sql}"
-        cursor.execute(count_query, params)
-        total_records = cursor.fetchone()['total']
-
-        query = f"""
-            SELECT d.*, f.facility_name, f.state
-            FROM Daily_Emissions d
-            JOIN Facilities f ON d.facility_id = f.facility_id
-            {where_sql}
-            ORDER BY d.op_date DESC
-            LIMIT %s OFFSET %s
-        """
-
-        cursor.execute(query, params + [limit, offset])
-        records = cursor.fetchall()
-
-        cursor.close()
-        conn.close()
-
-        return jsonify({
-            "status": "success",
-            "page": page,
-            "limit": limit,
-            "total_records": total_records,
-            "total_pages": max(1, (total_records + limit - 1) // limit),
-            "data": records
-        }), 200
-
-    except Exception as e:
-        return jsonify({
-            "status": "error",
-            "message": str(e)
-        }), 500
-
-
-# ============================================================
-# HOURLY EMISSIONS
-# ============================================================
-
-@app.route('/api/emissions/hourly', methods=['GET'])
-def get_hourly_emissions():
-    try:
-        facility_id = request.args.get('facility_id')
-        unit_id = request.args.get('unit_id')
-        op_date = request.args.get('date')
-        op_hour = request.args.get('hour')
-
-        page = max(1, int(request.args.get('page', 1)))
-        limit = max(1, min(100, int(request.args.get('limit', 20))))
-        offset = (page - 1) * limit
-
-        conn = get_db_connection()
-        cursor = conn.cursor(dictionary=True)
-
-        where_clauses = []
-        params = []
-
-        if facility_id:
-            where_clauses.append("h.facility_id = %s")
-            params.append(int(facility_id))
-
-        if unit_id:
-            where_clauses.append("h.unit_id = %s")
-            params.append(unit_id)
-
-        if op_date:
-            where_clauses.append("h.op_date = %s")
-            params.append(op_date)
-
-        if op_hour is not None:
-            where_clauses.append("h.op_hour = %s")
-            params.append(int(op_hour))
-
-        where_sql = "WHERE " + " AND ".join(where_clauses) if where_clauses else ""
-
-        count_query = f"SELECT COUNT(*) AS total FROM Hourly_Emissions h {where_sql}"
-        cursor.execute(count_query, params)
-        total_records = cursor.fetchone()['total']
-
-        query = f"""
-            SELECT h.*, f.facility_name, f.state
-            FROM Hourly_Emissions h
-            JOIN Facilities f ON h.facility_id = f.facility_id
-            {where_sql}
-            ORDER BY h.op_date DESC, h.op_hour DESC
-            LIMIT %s OFFSET %s
-        """
-
-        cursor.execute(query, params + [limit, offset])
-        records = cursor.fetchall()
-
-        cursor.close()
-        conn.close()
-
-        return jsonify({
-            "status": "success",
-            "page": page,
-            "limit": limit,
-            "total_records": total_records,
-            "total_pages": max(1, (total_records + limit - 1) // limit),
-            "data": records
-        }), 200
-
-    except Exception as e:
-        return jsonify({
-            "status": "error",
-            "message": str(e)
-        }), 500
-
-
-# ============================================================
-# DATASET METADATA
-# ============================================================
-
-@app.route('/api/metadata', methods=['GET'])
-def get_metadata():
+# ==========================================
+# METADATA / OPTIONS ENDPOINT
+# ==========================================
+@app.route("/api/meta/options", methods=["GET"])
+def meta_options():
+    """Returns distinct states, years, fuel types, unit types, and dataset sources in the DB."""
+    conn = None
     try:
         conn = get_db_connection()
         cursor = conn.cursor(dictionary=True)
 
-        cursor.execute("SELECT * FROM Dataset_Metadata ORDER BY metadata_id DESC")
-        metadata = cursor.fetchall()
+        cursor.execute("SELECT DISTINCT state FROM Facilities WHERE state IS NOT NULL AND state != '' ORDER BY state")
+        states = [r["state"] for r in cursor.fetchall()]
+
+        cursor.execute("SELECT DISTINCT reporting_year FROM Annual_Emissions WHERE reporting_year IS NOT NULL ORDER BY reporting_year DESC")
+        years = [int(r["reporting_year"]) for r in cursor.fetchall()]
+
+        cursor.execute("SELECT DISTINCT primary_fuel_type FROM Annual_Emissions WHERE primary_fuel_type IS NOT NULL AND primary_fuel_type != '' ORDER BY primary_fuel_type")
+        fuels = [r["primary_fuel_type"] for r in cursor.fetchall()]
+
+        cursor.execute("SELECT DISTINCT unit_type FROM Units WHERE unit_type IS NOT NULL AND unit_type != '' ORDER BY unit_type")
+        unit_types = [r["unit_type"] for r in cursor.fetchall()]
+
+        cursor.execute("SELECT COUNT(*) AS cnt FROM Annual_Emissions")
+        total_records = int(cursor.fetchone()["cnt"])
 
         cursor.close()
-        conn.close()
+        return json_ok({
+            "states": states,
+            "years": years,
+            "fuels": fuels,
+            "unit_types": unit_types,
+            "total_records": total_records
+        })
+    except Error as e:
+        return json_err(f"Database error: {str(e)}", 500)
+    finally:
+        if conn and conn.is_connected():
+            conn.close()
 
-        return jsonify({
-            "status": "success",
-            "data": metadata
-        }), 200
 
-    except Exception as e:
-        return jsonify({
-            "status": "error",
-            "message": str(e)
-        }), 500
+# ==========================================
+# 1. NATURAL LANGUAGE & STRUCTURED SEARCH
+# ==========================================
+@app.route("/api/search/natural", methods=["GET"])
+def natural_search():
+    # Templates send "text"; the documented parameter is "q". Accept both.
+    query_text = (request.args.get("q") or request.args.get("text") or "").strip()
+    if not query_text:
+        return json_err("Please provide a search query parameter 'q' (or 'text').", 400)
 
+    parsed_filters = parse_natural_language_query(query_text)
+    where_sql, params = build_where_clause(parsed_filters)
+    order_sql, sort_meta = get_sorting_sql(request)
+    page, limit, offset = parse_pagination(request.args, default_limit=20)
 
-# ============================================================
-# GLOBAL SEARCH
-# ============================================================
-
-@app.route('/api/search', methods=['GET'])
-def global_search():
+    conn = None
     try:
-        query = request.args.get('q', '').strip()
-
-        if not query:
-            return jsonify({
-                "status": "success",
-                "data": {
-                    "facilities": [],
-                    "units": [],
-                    "traci_factors": []
-                }
-            }), 200
-
-        limit = max(1, min(50, int(request.args.get('limit', 10))))
-        search_pattern = f"%{query}%"
-
         conn = get_db_connection()
         cursor = conn.cursor(dictionary=True)
 
-        cursor.execute("""
-            SELECT facility_id, facility_name, state, county, source_category
-            FROM Facilities
-            WHERE facility_name LIKE %s OR state LIKE %s OR county LIKE %s
-            LIMIT %s
-        """, (search_pattern, search_pattern, search_pattern, limit))
-        facilities = cursor.fetchall()
-
-        cursor.execute("""
-            SELECT facility_id, unit_id, unit_type, so2_controls, nox_controls
-            FROM Units
-            WHERE unit_id LIKE %s OR unit_type LIKE %s
-            LIMIT %s
-        """, (search_pattern, search_pattern, limit))
-        units = cursor.fetchall()
-
-        cursor.execute("""
-            SELECT traci_id, substance, category, factor, unit
-            FROM TRACI_Factors
-            WHERE substance LIKE %s OR category LIKE %s OR cas_number LIKE %s
-            LIMIT %s
-        """, (search_pattern, search_pattern, search_pattern, limit))
-        traci_factors = cursor.fetchall()
-
-        cursor.close()
-        conn.close()
-
-        return jsonify({
-            "status": "success",
-            "query": query,
-            "data": {
-                "facilities": facilities,
-                "units": units,
-                "traci_factors": traci_factors
-            }
-        }), 200
-
-    except Exception as e:
-        return jsonify({
-            "status": "error",
-            "message": str(e)
-        }), 500
-
-
-# ============================================================
-# ADVANCED ANNUAL EMISSIONS SEARCH
-# ============================================================
-
-@app.route('/api/search/advanced', methods=['GET'])
-def advanced_emissions_search():
-    connection = None
-    cursor = None
-    try:
-        facility_query = request.args.get('facility', request.args.get('search', '')).strip()
-        state = request.args.get('state', '').strip()
-        year = request.args.get('year')
-        fuel = request.args.get('fuel', '').strip()
-
-        min_co2 = request.args.get('min_co2')
-        max_co2 = request.args.get('max_co2')
-        min_so2 = request.args.get('min_so2')
-        max_so2 = request.args.get('max_so2')
-        min_nox = request.args.get('min_nox')
-        max_nox = request.args.get('max_nox')
-
-        sort_by = request.args.get('sort_by', 'co2_mass_short_tons')
-        order = request.args.get('order', 'DESC').upper()
-
-        page = max(1, int(request.args.get('page', 1)))
-        limit = max(1, min(100, int(request.args.get('limit', 20))))
-        offset = (page - 1) * limit
-
-        connection = get_db_connection()
-        cursor = connection.cursor(dictionary=True)
-
-        where_clauses = []
-        params = []
-
-        if facility_query:
-            where_clauses.append("(f.facility_name LIKE %s OR CAST(f.facility_id AS CHAR) = %s)")
-            params.extend([f"%{facility_query}%", facility_query])
-
-        if state:
-            where_clauses.append("f.state = %s")
-            params.append(state)
-
-        if year:
-            where_clauses.append("e.reporting_year = %s")
-            params.append(int(year))
-
-        if fuel:
-            where_clauses.append("e.primary_fuel_type LIKE %s")
-            params.append(f"%{fuel}%")
-
-        if min_co2:
-            where_clauses.append("e.co2_mass_short_tons >= %s")
-            params.append(float(min_co2))
-        if max_co2:
-            where_clauses.append("e.co2_mass_short_tons <= %s")
-            params.append(float(max_co2))
-
-        if min_so2:
-            where_clauses.append("e.so2_mass_short_tons >= %s")
-            params.append(float(min_so2))
-        if max_so2:
-            where_clauses.append("e.so2_mass_short_tons <= %s")
-            params.append(float(max_so2))
-
-        if min_nox:
-            where_clauses.append("e.nox_mass_short_tons >= %s")
-            params.append(float(min_nox))
-        if max_nox:
-            where_clauses.append("e.nox_mass_short_tons <= %s")
-            params.append(float(max_nox))
-
-        where_sql = "WHERE " + " AND ".join(where_clauses) if where_clauses else ""
-
-        allowed_sorts = {
-            "co2_mass_short_tons": "e.co2_mass_short_tons",
-            "so2_mass_short_tons": "e.so2_mass_short_tons",
-            "nox_mass_short_tons": "e.nox_mass_short_tons",
-            "gross_load_mwh": "e.gross_load_mwh",
-            "sum_of_the_operating_time": "e.sum_of_the_operating_time",
-            "reporting_year": "e.reporting_year"
-        }
-
-        safe_sort = allowed_sorts.get(sort_by, "e.co2_mass_short_tons")
-        safe_order = "ASC" if order == "ASC" else "DESC"
-
-        count_query = f"""
+        count_sql = f"""
             SELECT COUNT(*) AS total
             FROM Annual_Emissions e
             JOIN Facilities f ON e.facility_id = f.facility_id
             {where_sql}
         """
-        cursor.execute(count_query, params)
-        total_records = cursor.fetchone()['total']
-
-        query = f"""
-            SELECT e.*, f.facility_name, f.state, f.county
-            FROM Annual_Emissions e
-            JOIN Facilities f ON e.facility_id = f.facility_id
-            {where_sql}
-            ORDER BY {safe_sort} {safe_order}
-            LIMIT %s OFFSET %s
-        """
-
-        cursor.execute(query, params + [limit, offset])
-        records = cursor.fetchall()
-
-        return jsonify({
-            "status": "success",
-            "page": page,
-            "limit": limit,
-            "total_records": total_records,
-            "total_pages": max(1, (total_records + limit - 1) // limit),
-            "data": records
-        }), 200
-
-    except Exception as error:
-        return jsonify({"status": "error", "message": str(error)}), 500
-
-    finally:
-        if cursor:
-            cursor.close()
-        if connection and connection.is_connected():
-            connection.close()
-
-
-# ============================================================
-# RANKING SEARCH
-# ============================================================
-
-@app.route('/api/search/ranking', methods=['GET'])
-def ranking_search():
-    try:
-        rank_type = request.args.get('type', 'top_facilities')
-        limit = max(1, min(50, int(request.args.get('limit', 10))))
-
-        conn = get_db_connection()
-        cursor = conn.cursor(dictionary=True)
-
-        if rank_type == 'top_facilities':
-            query = """
-                SELECT f.facility_id, f.facility_name, f.state, SUM(e.co2_mass_short_tons) AS total_co2
-                FROM Annual_Emissions e
-                JOIN Facilities f ON e.facility_id = f.facility_id
-                GROUP BY f.facility_id, f.facility_name, f.state
-                ORDER BY total_co2 DESC
-                LIMIT %s
-            """
-            cursor.execute(query, (limit,))
-
-        elif rank_type == 'lowest_so2':
-            query = """
-                SELECT e.facility_id, f.facility_name, e.unit_id, e.reporting_year, e.so2_mass_short_tons, e.primary_fuel_type
-                FROM Annual_Emissions e
-                JOIN Facilities f ON e.facility_id = f.facility_id
-                WHERE e.so2_mass_short_tons IS NOT NULL
-                ORDER BY e.so2_mass_short_tons ASC
-                LIMIT %s
-            """
-            cursor.execute(query, (limit,))
-
-        else:
-            cursor.close()
-            conn.close()
-            return jsonify({
-                "status": "error",
-                "message": "Invalid ranking type specified."
-            }), 400
-
-        results = cursor.fetchall()
-        cursor.close()
-        conn.close()
-
-        return jsonify({
-            "status": "success",
-            "type": rank_type,
-            "data": results
-        }), 200
-
-    except Exception as e:
-        return jsonify({
-            "status": "error",
-            "message": str(e)
-        }), 500
-
-
-# ============================================================
-# FILE UPLOAD PREVIEW
-# ============================================================
-
-@app.route('/api/upload/preview', methods=['POST'])
-def upload_preview():
-    if 'file' not in request.files:
-        return jsonify({
-            "status": "error",
-            "message": "No file uploaded"
-        }), 400
-
-    return jsonify({
-        "status": "success",
-        "message": "File parsed successfully"
-    }), 200
-
-
-# ============================================================
-# DOWNLOAD DATA - CSV OR EXCEL
-# ============================================================
-
-@app.route('/api/export', methods=['GET'])
-def export_data():
-    dataset = request.args.get('dataset', '').strip().lower()
-    state = request.args.get('state', '').strip()
-    year = request.args.get('year', '').strip()
-    pollutant = request.args.get('pollutant', '').strip().upper()
-    facility = request.args.get('facility', '').strip()
-    source = request.args.get('source', '').strip()
-    file_format = request.args.get('format', 'csv').strip().lower()
-
-    if dataset not in ('facilities', 'units', 'annual'):
-        return jsonify({
-            "status": "error",
-            "message": "Please select a valid dataset."
-        }), 400
-
-    if file_format not in ('csv', 'excel'):
-        return jsonify({
-            "status": "error",
-            "message": "File format must be CSV or Excel."
-        }), 400
-
-    if source not in ('', 'EPA CAMPD'):
-        return jsonify({
-            "status": "error",
-            "message": "This export currently supports EPA CAMPD data only."
-        }), 400
-
-    if year and (not year.isdigit() or dataset != 'annual'):
-        return jsonify({
-            "status": "error",
-            "message": "Reporting year applies only to Annual Records."
-        }), 400
-
-    if pollutant and (dataset != 'annual' or pollutant not in ('CO2', 'SO2', 'NOX')):
-        return jsonify({
-            "status": "error",
-            "message": "Pollutant selection applies only to Annual Records."
-        }), 400
-
-    connection = None
-    cursor = None
-
-    try:
-        connection = get_db_connection()
-        cursor = connection.cursor(dictionary=True)
-
-        if dataset == 'facilities':
-            query = "SELECT f.* FROM Facilities f WHERE 1=1"
-        elif dataset == 'units':
-            query = "SELECT u.*, f.facility_name, f.state FROM Units u JOIN Facilities f ON u.facility_id = f.facility_id WHERE 1=1"
-        else:
-            query = "SELECT e.*, f.facility_name, f.state FROM Annual_Emissions e JOIN Facilities f ON e.facility_id = f.facility_id WHERE 1=1"
-
-        params = []
-
-        if state:
-            query += " AND f.state = %s"
-            params.append(state)
-
-        if facility:
-            query += " AND (f.facility_name LIKE %s OR CAST(f.facility_id AS CHAR) = %s)"
-            params.extend([f"%{facility}%", facility])
-
-        if year:
-            query += " AND e.reporting_year = %s"
-            params.append(int(year))
-
-        cursor.execute(query, params)
-
-        columns = [item[0] for item in cursor.description]
-        records = cursor.fetchall()
-
-        if not records:
-            return jsonify({
-                "status": "error",
-                "message": "No records match your selected filters."
-            }), 404
-
-        if dataset == 'annual' and pollutant:
-            pollutant_column = {
-                'CO2': 'co2_mass_short_tons',
-                'SO2': 'so2_mass_short_tons',
-                'NOX': 'nox_mass_short_tons'
-            }[pollutant]
-
-            other_pollutant_columns = {
-                'co2_mass_short_tons',
-                'so2_mass_short_tons',
-                'nox_mass_short_tons'
-            } - {pollutant_column}
-
-            columns = [col for col in columns if col not in other_pollutant_columns]
-
-        if file_format == 'csv':
-            output = io.StringIO()
-            writer = csv.writer(output)
-            writer.writerow(columns)
-
-            for record in records:
-                writer.writerow([record.get(column) for column in columns])
-
-            file_data = io.BytesIO(output.getvalue().encode('utf-8-sig'))
-            extension = 'csv'
-            mimetype = 'text/csv'
-
-        else:
-            workbook = Workbook()
-            sheet = workbook.active
-            sheet.title = 'EPA Data'
-            sheet.append(columns)
-
-            for record in records:
-                sheet.append([record.get(column) for column in columns])
-
-            file_data = io.BytesIO()
-            workbook.save(file_data)
-            extension = 'xlsx'
-            mimetype = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
-
-        file_data.seek(0)
-
-        return send_file(
-            file_data,
-            mimetype=mimetype,
-            as_attachment=True,
-            download_name=f'epa_{dataset}.{extension}'
-        )
-
-    except Exception as error:
-        print("Export error:", error)
-        return jsonify({
-            "status": "error",
-            "message": "Unable to export the selected dataset."
-        }), 500
-
-    finally:
-        if cursor is not None:
-            cursor.close()
-        if connection is not None and connection.is_connected():
-            connection.close()
-
-
-@app.route("/api/facility-detail")
-def get_facility_detail():
-    facility_id = request.args.get("facility_id")
-    unit_id = request.args.get("unit_id")
-    year = request.args.get("year")
-
-    if not facility_id or not unit_id or not year:
-        return jsonify({
-            "status": "error",
-            "message": "facility_id, unit_id, and year are required"
-        }), 400
-
-    connection = None
-    cursor = None
-
-    try:
-        connection = get_db_connection()
-        cursor = connection.cursor(dictionary=True)
-
-        query = """
-            SELECT ae.*, f.facility_name, f.state, f.county, f.latitude, f.longitude, f.source_category
-            FROM Annual_Emissions ae
-            JOIN Facilities f ON ae.facility_id = f.facility_id
-            WHERE ae.facility_id = %s AND ae.unit_id = %s AND ae.reporting_year = %s
-            LIMIT 1
-        """
-
-        cursor.execute(query, (facility_id, unit_id, year))
-        record = cursor.fetchone()
-
-        if record is None:
-            return jsonify({
-                "status": "error",
-                "message": "Facility record not found"
-            }), 404
-
-        return jsonify({
-            "status": "success",
-            "data": record
-        })
-
-    except Exception as error:
-        print("Facility detail error:", error)
-        return jsonify({
-            "status": "error",
-            "message": str(error)
-        }), 500
-
-    finally:
-        if cursor:
-            cursor.close()
-        if connection and connection.is_connected():
-            connection.close()
-
-
-# ==========================================
-# UPLOAD DATA - FILE VALIDATION
-# ==========================================
-
-@app.route("/api/upload/validate", methods=["POST"])
-def validate_uploaded_file():
-    if "file" not in request.files:
-        return jsonify({
-            "status": "error",
-            "message": "No file was uploaded."
-        }), 400
-
-    file = request.files["file"]
-
-    if not file.filename:
-        return jsonify({
-            "status": "error",
-            "message": "Please select a file."
-        }), 400
-
-    filename = file.filename
-    extension = filename.rsplit(".", 1)[-1].lower()
-
-    if extension not in ["csv", "xlsx", "xls"]:
-        return jsonify({
-            "status": "error",
-            "message": "Only CSV and Excel files are supported."
-        }), 400
-
-    try:
-        if extension == "csv":
-            df = pd.read_csv(file)
-        else:
-            df = pd.read_excel(file)
-
-        if df.empty:
-            return jsonify({
-                "status": "error",
-                "message": "The uploaded dataset is empty."
-            }), 400
-
-        if len(df.columns) == 0 or df.columns.isna().any():
-            return jsonify({
-                "status": "error",
-                "message": "The dataset must have valid column headers."
-            }), 400
-
-        df.columns = df.columns.astype(str).str.strip()
-
-        invalid_columns = [col for col in df.columns if not col or col.lower().startswith("unnamed:")]
-        duplicate_columns = df.columns[df.columns.duplicated()].tolist()
-
-        if invalid_columns or duplicate_columns:
-            return jsonify({
-                "status": "error",
-                "message": "Invalid dataset schema.",
-                "validation_results": {
-                    "invalid_columns": invalid_columns,
-                    "duplicate_columns": duplicate_columns
-                }
-            }), 400
-
-        type_errors = {}
-        numeric_fields = ["facility_id", "unit_id", "reporting_year", "co2_emissions", "so2_emissions", "nox_emissions"]
-
-        for column in numeric_fields:
-            if column in df.columns:
-                numeric_values = pd.to_numeric(df[column], errors="coerce")
-                invalid_count = int((df[column].notna() & numeric_values.isna()).sum())
-
-                if column == "reporting_year":
-                    invalid_count += int((numeric_values.notna() & (numeric_values % 1 != 0)).sum())
-
-                if column in ["co2_emissions", "so2_emissions", "nox_emissions"]:
-                    invalid_count += int((numeric_values < 0).sum())
-
-                if invalid_count > 0:
-                    type_errors[column] = invalid_count
-
-        if type_errors:
-            return jsonify({
-                "status": "error",
-                "message": "Dataset contains invalid data types or values.",
-                "validation_results": {
-                    "type_errors": type_errors
-                }
-            }), 400
-
-        missing_values = int(df.isnull().sum().sum())
-        duplicate_rows = int(df.duplicated().sum())
-
-        if missing_values > 0 or duplicate_rows > 0:
-            return jsonify({
-                "status": "error",
-                "message": "Dataset contains validation issues.",
-                "validation_results": {
-                    "missing_values": missing_values,
-                    "duplicate_rows": duplicate_rows,
-                    "total_records": len(df)
-                }
-            }), 400
-
-        return jsonify({
-            "status": "success",
-            "message": "File passed basic validation.",
-            "filename": filename,
-            "total_records": len(df),
-            "columns": df.columns.tolist()
-        })
-
-    except Exception:
-        return jsonify({
-            "status": "error",
-            "message": "Unable to read the uploaded file."
-        }), 400
-
-
-# ==========================================
-# UPLOAD DATA - IMPORT INTO MYSQL
-# ==========================================
-
-@app.route("/api/upload/import", methods=["POST"])
-def import_uploaded_data():
-    if "file" not in request.files:
-        return jsonify({
-            "status": "error",
-            "message": "No file was uploaded."
-        }), 400
-
-    file = request.files["file"]
-
-    if not file.filename:
-        return jsonify({
-            "status": "error",
-            "message": "Please select a file."
-        }), 400
-
-    filename = file.filename
-    extension = filename.rsplit(".", 1)[-1].lower()
-
-    if extension not in ["csv", "xlsx", "xls"]:
-        return jsonify({
-            "status": "error",
-            "message": "Unsupported file format."
-        }), 400
-
-    connection = None
-    cursor = None
-
-    try:
-        if extension == "csv":
-            df = pd.read_csv(file)
-        else:
-            df = pd.read_excel(file)
-
-        if df.empty:
-            return jsonify({
-                "status": "error",
-                "message": "Cannot import an empty dataset."
-            }), 400
-
-        # Clean column names
-        df.columns = df.columns.astype(str).str.strip()
-
-        if (len(df.columns) == 0 or df.columns.isna().any() or any(str(col).strip() == "" for col in df.columns) or df.columns.duplicated().any()):
-            return jsonify({
-                "status": "error",
-                "message": "Invalid or duplicate column headers."
-            }), 400
-
-        missing_values = int(df.isnull().sum().sum())
-        duplicate_rows = int(df.duplicated().sum())
-
-        if missing_values > 0 or duplicate_rows > 0:
-            return jsonify({
-                "status": "error",
-                "message": "Cannot import dataset with validation issues.",
-                "validation_results": {
-                    "missing_values": missing_values,
-                    "duplicate_rows": duplicate_rows,
-                    "total_records": len(df)
-                }
-            }), 400
-
-        file_data = df.to_json(orient="records", date_format="iso")
-        total_records = len(df)
-
-        connection = get_db_connection()
-        cursor = connection.cursor()
-
-        # 1. Store in Uploaded_Datasets
-        query = """
-            INSERT INTO Uploaded_Datasets
-            (file_name, file_type, total_records, status, file_data)
-            VALUES (%s, %s, %s, %s, %s)
-        """
-        values = (filename, extension, total_records, "Imported", file_data)
-        cursor.execute(query, values)
-        upload_id = cursor.lastrowid
-
-        # 2. Store Metadata
-        reporting_year = None
-        if "reporting_year" in df.columns:
-            years = pd.to_numeric(df["reporting_year"], errors="coerce")
-            unique_years = years.dropna().unique()
-            if len(unique_years) == 1:
-                reporting_year = int(unique_years[0])
-
-        metadata_query = """
-            INSERT INTO Dataset_Metadata
-            (
-                dataset_name, data_source, reporting_year, granularity,
-                original_filename, raw_records_count, accepted_records_count, rejected_records_count
-            )
-            VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
-        """
-        metadata_values = (filename, "User Upload", reporting_year, "Unknown", filename, total_records, total_records, 0)
-        cursor.execute(metadata_query, metadata_values)
-
-        # 3. Populate Primary Database Tables Safely
-        for _, row in df.iterrows():
-            f_id = int(pd.to_numeric(row['facility_id']))
-            f_name = str(row['facility_name']).strip()
-            f_state = str(row['state']).strip()
-            
-            # Upsert Facility
-            cursor.execute("""
-                INSERT INTO Facilities (facility_id, facility_name, state)
-                VALUES (%s, %s, %s)
-                ON DUPLICATE KEY UPDATE 
-                    facility_name = VALUES(facility_name), 
-                    state = VALUES(state)
-            """, (f_id, f_name, f_state))
-
-            # Upsert Unit if present or default
-            unit_id = str(row.get('unit_id', '1')).strip()
-            if pd.isna(unit_id) or not unit_id:
-                unit_id = '1'
-
-            cursor.execute("""
-                INSERT INTO Units (facility_id, unit_id)
-                VALUES (%s, %s)
-                ON DUPLICATE KEY UPDATE unit_id = VALUES(unit_id)
-            """, (f_id, unit_id))
-
-            # Upsert Annual Emissions
-            year = int(pd.to_numeric(row.get('reporting_year', 2025)))
-            co2 = float(pd.to_numeric(row.get('co2_emissions', 0.0), errors='coerce') or 0.0)
-            so2 = float(pd.to_numeric(row.get('so2_emissions', 0.0), errors='coerce') or 0.0)
-            nox = float(pd.to_numeric(row.get('nox_emissions', 0.0), errors='coerce') or 0.0)
-
-            cursor.execute("""
-                INSERT INTO Annual_Emissions 
-                (facility_id, unit_id, reporting_year, co2_mass_short_tons, so2_mass_short_tons, nox_mass_short_tons)
-                VALUES (%s, %s, %s, %s, %s, %s)
-                ON DUPLICATE KEY UPDATE 
-                    co2_mass_short_tons = VALUES(co2_mass_short_tons),
-                    so2_mass_short_tons = VALUES(so2_mass_short_tons),
-                    nox_mass_short_tons = VALUES(nox_mass_short_tons)
-            """, (f_id, unit_id, year, co2, so2, nox))
-
-        # Commit transaction
-        connection.commit()
-
-        return jsonify({
-            "status": "success",
-            "message": "Dataset successfully imported into MySQL.",
-            "upload_id": upload_id,
-            "total_records": total_records
-        })
-
-    except Exception as error:
-        if connection:
-            connection.rollback()
-
-        print("Upload import error:", error)
-        return jsonify({
-            "status": "error",
-            "message": f"Unable to import dataset: {str(error)}"
-        }), 500
-
-    finally:
-        if cursor:
-            cursor.close()
-        if connection and connection.is_connected():
-            connection.close()
-
-def get_sorting_sql(request):
-    allowed_columns = {
-        "year": "e.reporting_year",
-        "co2": "e.co2_mass_short_tons",
-        "so2": "e.so2_mass_short_tons",
-        "nox": "e.nox_mass_short_tons",
-        "facility": "f.facility_name",
-        "state": "f.state"
-    }
-
-    sort_by = request.args.get("sort_by", request.args.get("sort", "co2")).lower()
-    order = request.args.get("order", "DESC").upper()
-
-    if sort_by not in allowed_columns:
-        sort_by = "co2"
-
-    if order not in ("ASC", "DESC"):
-        order = "DESC"
-
-    column = allowed_columns[sort_by]
-    order_sql = f"ORDER BY {column} {order}"
-    sorting_meta = {"sort_by": sort_by, "order": order}
-
-    return order_sql, sorting_meta
-
-
-def parse_natural_language_query(text):
-    text = text.lower()
-    filters = {}
-
-    # Comprehensive state dictionary (names and abbreviations)
-    states = {
-        "kentucky": "KY", "ky": "KY",
-        "ohio": "OH", "oh": "OH",
-        "tennessee": "TN", "tn": "TN",
-        "indiana": "IN", "in": "IN",
-        "illinois": "IL", "il": "IL",
-        "texas": "TX", "tx": "TX",
-        "california": "CA", "ca": "CA",
-        "florida": "FL", "fl": "FL",
-        "new york": "NY", "ny": "NY"
-    }
-
-    for state_name, abbreviation in states.items():
-        if re.search(r"\b" + state_name + r"\b", text):
-            filters["state"] = abbreviation
-            break
-
-    # Expanded fuel types
-    fuels = ["coal", "natural gas", "gas", "oil", "diesel", "petroleum"]
-    for fuel in fuels:
-        if fuel in text:
-            filters["fuel"] = "natural gas" if fuel == "gas" else fuel
-            break
-
-    # Extract Year
-    year_match = re.search(r"\b(20\d{2})\b", text)
-    if year_match:
-        filters["year"] = int(year_match.group(1))
-
-    # Generalized Pollutant & Threshold Parsing (CO2, SO2, NOx)
-    # Matches patterns like: "co2 > 500000", "so2 greater than 100", "nox under 500"
-    pollutant_mapping = {
-        "co2": ("min_co2", "max_co2"),
-        "so2": ("min_so2", "max_so2"),
-        "nox": ("min_nox", "max_nox")
-    }
-
-    for pollutant, (min_key, max_key) in pollutant_mapping.items():
-        # Match greater than / over / above
-        high_match = re.search(rf"\b{pollutant}\b.*?(?:greater than|more than|over|above|>)\s*([\d,]+)", text)
-        if high_match:
-            filters[min_key] = float(high_match.group(1).replace(",", ""))
-
-        # Match less than / under / below
-        low_match = re.search(rf"\b{pollutant}\b.*?(?:less than|under|below|<)\s*([\d,]+)", text)
-        if low_match:
-            filters[max_key] = float(low_match.group(1).replace(",", ""))
-
-    return filters
-
-
-@app.route('/api/search/natural', methods=['GET'])
-def natural_language_search():
-    try:
-        text = request.args.get('text', '').strip()
-        if not text:
-            return jsonify({"status": "error", "message": "No search description provided."}), 400
-
-        filters = parse_natural_language_query(text)
-
-        page = max(1, int(request.args.get('page', 1)))
-        limit = max(1, min(100, int(request.args.get('limit', 20))))
-        offset = (page - 1) * limit
-
-        conn = get_db_connection()
-        cursor = conn.cursor(dictionary=True)
-
-        where_clauses = []
-        params = []
-
-        if filters.get("state"):
-            where_clauses.append("f.state = %s")
-            params.append(filters["state"])
-
-        if filters.get("fuel"):
-            where_clauses.append("e.primary_fuel_type LIKE %s")
-            params.append(f"%{filters['fuel']}%")
-
-        if filters.get("year"):
-            where_clauses.append("e.reporting_year = %s")
-            params.append(int(filters["year"]))
-
-        if filters.get("min_co2") is not None:
-            where_clauses.append("e.co2_mass_short_tons >= %s")
-            params.append(float(filters["min_co2"]))
-
-        if filters.get("max_co2") is not None:
-            where_clauses.append("e.co2_mass_short_tons <= %s")
-            params.append(float(filters["max_co2"]))
-
-        if filters.get("min_so2") is not None:
-            where_clauses.append("e.so2_mass_short_tons >= %s")
-            params.append(float(filters["min_so2"]))
-
-        if filters.get("max_so2") is not None:
-            where_clauses.append("e.so2_mass_short_tons <= %s")
-            params.append(float(filters["max_so2"]))
-
-        if filters.get("min_nox") is not None:
-            where_clauses.append("e.nox_mass_short_tons >= %s")
-            params.append(float(filters["min_nox"]))
-
-        where_sql = "WHERE " + " AND ".join(where_clauses) if where_clauses else ""
-        order_sql, sorting_meta = get_sorting_sql(request)
-
-        count_query = f"""
-            SELECT COUNT(*) as total 
-            FROM Annual_Emissions e
-            JOIN Facilities f ON e.facility_id = f.facility_id
-            {where_sql}
-        """
-        cursor.execute(count_query, params)
-        total_records = cursor.fetchone()["total"]
-        total_pages = max(1, (total_records + limit - 1) // limit)
-
-        data_query = f"""
-            SELECT e.*, f.facility_name, f.state, f.county 
+        cursor.execute(count_sql, params)
+        total_records = int(cursor.fetchone()["total"] or 0)
+
+        sql = f"""
+            SELECT
+                f.facility_id, f.facility_name, f.state, f.county,
+                e.unit_id, e.reporting_year, e.primary_fuel_type,
+                e.co2_mass_short_tons, e.so2_mass_short_tons,
+                e.nox_mass_short_tons, e.gross_load_mwh, e.heat_input_mmbtu,
+                e.sum_of_the_operating_time
             FROM Annual_Emissions e
             JOIN Facilities f ON e.facility_id = f.facility_id
             {where_sql}
             {order_sql}
-            LIMIT %s OFFSET %s
+            LIMIT {limit} OFFSET {offset}
         """
-        cursor.execute(data_query, params + [limit, offset])
-        records = cursor.fetchall()
-
+        cursor.execute(sql, params)
+        results = cursor.fetchall()
         cursor.close()
-        conn.close()
 
-        return jsonify({
-            "status": "success",
-            "page": page,
-            "limit": limit,
-            "total_records": total_records,
-            "total_pages": total_pages,
-            "interpreted_filters": filters,
-            "sorting": sorting_meta,
-            "data": records
-        }), 200
+        return json_ok(
+            results,
+            query=query_text,
+            interpreted_filters=parsed_filters,
+            sorting=sort_meta,
+            total_records=total_records,
+            total=total_records,
+            page=page,
+            limit=limit,
+            total_pages=max(1, math.ceil(total_records / limit)),
+        )
+    except Error as e:
+        return json_err(f"Database error: {str(e)}", 500)
+    finally:
+        if conn and conn.is_connected():
+            conn.close()
 
-    except Exception as e:
-        return jsonify({"status": "error", "message": str(e)}), 500
 
+@app.route("/api/search/advanced", methods=["GET"])
+def advanced_search():
+    filters = collect_filter_params(request.args)
 
-#PHASE 2 SECTIONS | Commit Comment
+    # Templates send "search" (free text) and "facility"; map both to facility_name.
+    if not filters.get("facility_name"):
+        alias = (request.args.get("search") or request.args.get("facility") or "").strip()
+        if alias:
+            filters["facility_name"] = alias
 
-@app.route('/api/analytics/dataset', methods=['GET'])
-def get_analytical_dataset():
+    pollutant_filter = (request.args.get("pollutant") or "").strip().lower()
+    method_filter = (request.args.get("method") or "").strip()
+    page, limit, offset = parse_pagination(request.args, default_limit=20)
+
+    where_sql, params = build_extended_where(filters)
+    extra_clauses = []
+    if where_sql:
+        extra_clauses.append(where_sql[len("WHERE "):])
+
+    if pollutant_filter == "co2":
+        extra_clauses.append("e.co2_mass_short_tons IS NOT NULL AND e.co2_mass_short_tons > 0")
+    elif pollutant_filter == "so2":
+        extra_clauses.append("e.so2_mass_short_tons IS NOT NULL AND e.so2_mass_short_tons > 0")
+    elif pollutant_filter == "nox":
+        extra_clauses.append("e.nox_mass_short_tons IS NOT NULL AND e.nox_mass_short_tons > 0")
+
+    if method_filter:
+        extra_clauses.append("(m.data_source LIKE %s OR m.dataset_name LIKE %s)")
+        params.extend([f"%{method_filter}%", f"%{method_filter}%"])
+
+    final_where = ("WHERE " + " AND ".join(extra_clauses)) if extra_clauses else ""
+    order_sql, sort_meta = get_sorting_sql(request)
+
+    joins = """
+        FROM Annual_Emissions e
+        JOIN Facilities f ON e.facility_id = f.facility_id
+        LEFT JOIN Units u ON e.facility_id = u.facility_id AND e.unit_id = u.unit_id
+        LEFT JOIN Dataset_Metadata m ON e.metadata_id = m.metadata_id
     """
-    Builds a filtered analytical dataset complete with missing-value summaries,
-    record counts, and derived performance indicators.
-    """
-    connection = None
-    cursor = None
+
+    conn = None
     try:
-        state = request.args.get('state', '').strip()
-        year = request.args.get('year')
-        fuel = request.args.get('fuel', '').strip()
-        min_load = request.args.get('min_gross_load')
+        conn = get_db_connection()
+        cursor = conn.cursor(dictionary=True)
 
-        connection = get_db_connection()
-        
-        query = """
-            SELECT e.*, f.facility_name, f.state, f.county, u.unit_type, u.so2_controls, u.nox_controls
+        cursor.execute(f"SELECT COUNT(*) AS total {joins} {final_where}", params)
+        total_records = int(cursor.fetchone()["total"] or 0)
+
+        sql = f"""
+            SELECT
+                f.facility_id, f.facility_name, f.state, f.county,
+                e.unit_id, u.unit_type, e.reporting_year, e.primary_fuel_type,
+                e.co2_mass_short_tons, e.so2_mass_short_tons,
+                e.nox_mass_short_tons, e.gross_load_mwh, e.heat_input_mmbtu,
+                e.sum_of_the_operating_time, m.data_source
+            {joins}
+            {final_where}
+            {order_sql}
+            LIMIT {limit} OFFSET {offset}
+        """
+        cursor.execute(sql, params)
+        results = cursor.fetchall()
+        cursor.close()
+
+        return json_ok(
+            results,
+            filters_applied=filters,
+            sorting=sort_meta,
+            total_records=total_records,
+            total=total_records,
+            page=page,
+            limit=limit,
+            total_pages=max(1, math.ceil(total_records / limit)),
+        )
+    except Error as e:
+        return json_err(f"Database error: {str(e)}", 500)
+    finally:
+        if conn and conn.is_connected():
+            conn.close()
+
+
+# ==========================================
+# 2. FACILITY & UNIT DETAIL VIEW
+# ==========================================
+@app.route("/api/facility-detail", methods=["GET"])
+def facility_detail():
+    facility_id = request.args.get("facility_id")
+    unit_id = request.args.get("unit_id")
+    year = (request.args.get("year") or "").strip()
+
+    if not facility_id:
+        return json_err("facility_id is required.", 400)
+
+    conn = None
+    try:
+        conn = get_db_connection()
+        cursor = conn.cursor(dictionary=True)
+
+        cursor.execute("SELECT * FROM Facilities WHERE facility_id = %s", (facility_id,))
+        facility = cursor.fetchone()
+        if not facility:
+            return json_err("Facility not found.", 404)
+
+        if unit_id:
+            cursor.execute(
+                "SELECT * FROM Units WHERE facility_id = %s AND unit_id = %s",
+                (facility_id, unit_id),
+            )
+        else:
+            cursor.execute("SELECT * FROM Units WHERE facility_id = %s", (facility_id,))
+        units = cursor.fetchall()
+
+        # The detail page renders a single flat record (facility + unit + annual row).
+        where = ["e.facility_id = %s"]
+        params = [facility_id]
+        if unit_id:
+            where.append("e.unit_id = %s")
+            params.append(unit_id)
+        if year:
+            where.append("e.reporting_year = %s")
+            params.append(year)
+
+        cursor.execute(
+            f"""
+            SELECT
+                f.facility_id, f.facility_name, f.state, f.county,
+                f.latitude, f.longitude, f.source_category,
+                e.emission_id, e.unit_id, e.reporting_year,
+                e.operating_time_count, e.sum_of_the_operating_time,
+                e.gross_load_mwh, e.steam_load_1000_lb, e.heat_input_mmbtu,
+                e.co2_mass_short_tons, e.so2_mass_short_tons, e.nox_mass_short_tons,
+                e.co2_rate_short_tons_mmbtu, e.so2_rate_lbs_mmbtu, e.nox_rate_lbs_mmbtu,
+                e.primary_fuel_type, e.secondary_fuel_type, e.hg_controls, e.program_code,
+                u.unit_type, u.so2_controls, u.nox_controls, u.pm_controls,
+                m.dataset_name, m.data_source
             FROM Annual_Emissions e
             JOIN Facilities f ON e.facility_id = f.facility_id
             LEFT JOIN Units u ON e.facility_id = u.facility_id AND e.unit_id = u.unit_id
-            WHERE 1=1
-        """
-        params = []
+            LEFT JOIN Dataset_Metadata m ON e.metadata_id = m.metadata_id
+            WHERE {' AND '.join(where)}
+            ORDER BY e.reporting_year DESC, e.unit_id ASC
+            LIMIT 1
+            """,
+            params,
+        )
+        record = cursor.fetchone()
 
-        if state:
-            query += " AND f.state = %s"
-            params.append(state)
-        if year:
-            query += " AND e.reporting_year = %s"
-            params.append(int(year))
-        if fuel:
-            query += " AND e.primary_fuel_type LIKE %s"
-            params.append(f"%{fuel}%")
-        if min_load:
-            query += " AND e.gross_load_mwh >= %s"
-            params.append(float(min_load))
-
-        # Load into pandas for analytical processing
-        df = pd.read_sql(query, connection, params=params)
-
-        if df.empty:
-            return jsonify({
-                "status": "success",
-                "record_count": 0,
-                "message": "No records match the selected analytical filters."
-            }), 200
-
-        # Apply derived indicators and missing-value analysis
-        df_processed = calculate_derived_indicators(df)
-        missing_summary = get_missing_value_summary(df_processed)
-
-        summary_stats = {
-            "total_records": len(df_processed),
-            "total_facilities": int(df_processed['facility_id'].nunique()),
-            "total_units": int(df_processed[['facility_id', 'unit_id']].drop_duplicates().shape[0]),
-            "reporting_years": sorted(df_processed['reporting_year'].dropna().unique().tolist()) if 'reporting_year' in df_processed.columns else []
-        }
-
-        return jsonify({
-            "status": "success",
-            "summary": summary_stats,
-            "missing_values": missing_summary,
-            "sample_data": df_processed.head(10).replace({np.nan: None}).to_dict(orient='records')
-        }), 200
-
-    except Exception as error:
-        print("Analytical dataset error:", error)
-        return jsonify({"status": "error", "message": str(error)}), 500
-
-    finally:
-        if cursor: cursor.close()
-        if connection and connection.is_connected(): connection.close()
-
-# =================================
-# VISUALIZATION DASHBOARD
-# =================================
-
-@app.route('/api/visualization/data', methods=['GET'])
-def visualization_data():
-
-    connection = None
-    cursor = None
-
-    try:
-        year = request.args.get('year', '')
-        state = request.args.get('state', '')
-        fuel = request.args.get('fuel', '')
-
-        connection = get_db_connection()
-        cursor = connection.cursor(dictionary=True)
-
-        query = """
-            SELECT
-                e.reporting_year,
-                e.facility_id,
-                f.facility_name,
-                f.state,
-                f.latitude,
-                f.longitude,
-
-                e.unit_id,
-                e.primary_fuel_type,
-
-                e.gross_load_mwh,
-                e.heat_input_mmbtu,
-
-                e.co2_mass_short_tons,
-                e.so2_mass_short_tons,
-                e.nox_mass_short_tons,
-
-                e.co2_rate_short_tons_mmbtu,
-                e.so2_rate_lbs_mmbtu,
-                e.nox_rate_lbs_mmbtu,
-
-                u.unit_type,
-                u.so2_controls,
-                u.nox_controls,
-                u.pm_controls
-
+        # Historical rows for this facility/unit, enriched with derived indicators.
+        cursor.execute(
+            """
+            SELECT e.*, m.dataset_name, m.data_source, m.processed_date
             FROM Annual_Emissions e
+            LEFT JOIN Dataset_Metadata m ON e.metadata_id = m.metadata_id
+            WHERE e.facility_id = %s
+            ORDER BY e.reporting_year DESC, e.unit_id ASC
+            """,
+            (facility_id,),
+        )
+        emissions = cursor.fetchall()
+        cursor.close()
 
-            JOIN Facilities f
-                ON e.facility_id = f.facility_id
+        if not record:
+            return json_err("No emissions record found for that facility/unit/year.", 404)
 
-            LEFT JOIN Units u
-                ON e.facility_id = u.facility_id
-                AND e.unit_id = u.unit_id
+        if emissions:
+            df = pd.DataFrame(emissions)
+            df = calculate_derived_indicators(df)
+            emissions = records_from_df(df)
 
-            WHERE 1=1
-        """
-
-        params = []
-
-        if year:
-            query += " AND e.reporting_year = %s"
-            params.append(int(year))
-
-        if state:
-            query += " AND f.state = %s"
-            params.append(state)
-
-        if fuel:
-            query += " AND e.primary_fuel_type = %s"
-            params.append(fuel)
-
-        query += " ORDER BY e.reporting_year ASC"
-
-        cursor.execute(query, params)
-
-        records = cursor.fetchall()
-
-        # Convert Decimal values into JSON-compatible numbers.
-        import decimal
-
-        def convert_values(records):
-            converted = []
-
-            for record in records:
-                converted_record = {}
-
-                for key, value in record.items():
-                    if isinstance(value, decimal.Decimal):
-                        converted_record[key] = float(value)
-                    elif isinstance(value, (date, datetime)):
-                        converted_record[key] = value.isoformat()
-                    else:
-                        converted_record[key] = value
-
-                converted.append(converted_record)
-
-            return converted
-
-        from datetime import date, datetime
-
-        records = convert_values(records)
-
-        return jsonify({
-            "status": "success",
-            "total_records": len(records),
-            "data": records
-        })
-
-    except Exception as error:
-
-        print("Visualization error:", error)
-
-        return jsonify({
-            "status": "error",
-            "message": str(error)
-        }), 500
-
+        return json_ok(record, facility=facility, units=units, historical_emissions=emissions)
+    except Error as e:
+        return json_err(f"Database error: {str(e)}", 500)
     finally:
-        if cursor:
-            cursor.close()
-
-        if connection and connection.is_connected():
-            connection.close()
-
-
-@app.route('/analysis')
-def analysis():
-    return render_template('Analysis.html')
-
-@app.route('/api/analysis', methods=['GET'])
-def api_analysis():
-    facility_id = request.args.get('facility_id')
-    year = request.args.get('year')
-    
-    conn = None
-    cursor = None
-    try:
-        conn = get_db_connection()  # Use your actual DB connection function
-        cursor = conn.cursor(dictionary=True)
-        
-        query = """
-            SELECT co2_mass_short_tons, so2_mass_short_tons, nox_mass_short_tons 
-            FROM Annual_Emissions 
-            WHERE facility_id = %s AND reporting_year = %s
-        """
-        cursor.execute(query, (facility_id, year))
-        row = cursor.fetchone()
-        
-        # CRITICAL: Consume any remaining results if multiple exist to clear the buffer
-        while cursor.nextset():
-            pass
-
-        if not row:
-            return jsonify({
-                "status": "error",
-                "message": "No records found for this facility and year."
-            }), 404
-
-        # Calculate TRACI impact metrics (converting tons to kg approx)
-        gwp = float(row.get('co2_mass_short_tons') or 0) * 907.185
-        ap = float(row.get('so2_mass_short_tons') or 0) * 907.185
-        sp = float(row.get('nox_mass_short_tons') or 0) * 907.185
-
-        return jsonify({
-            "status": "success",
-            "data": {
-                "gwp_total": gwp,
-                "ap_total": ap,
-                "sp_total": sp
-            }
-        })
-
-    except Exception as e:
-        return jsonify({
-            "status": "error",
-            "message": str(e)
-        }), 500
-        
-    finally:
-        if cursor:
-            cursor.close()
-        if conn:
+        if conn and conn.is_connected():
             conn.close()
 
-@app.route('/prediction')
-def prediction():
-    return render_template('Prediction.html')
 
-@app.route('/api/predict')
-def api_predict():
-  connection = None
-  try:
-    target = request.args.get('target', 'co2_mass_short_tons').strip()
-    state = request.args.get('state', '').strip()
-    fuel = request.args.get('fuel', '').strip()
-    test_year = request.args.get('test_year', '').strip()
-    forecast_year = request.args.get('forecast_year', '').strip()
+# ==========================================
+# 3. ANALYTICAL DATASET BUILDER & STATS
+# ==========================================
+@app.route("/api/analytics/dataset", methods=["GET"])
+def build_analytical_dataset():
+    filters = collect_filter_params(request.args)
+    variable = (request.args.get("variable") or "co2_mass_short_tons").strip()
+    group_by = (request.args.get("group_by") or "state").strip()
 
-    connection = get_db_connection()
+    try:
+        df = fetch_emissions_dataframe(filters, limit=100000)
+        if df.empty:
+            return json_ok([], message="No records match filters.", records=0)
 
-    is_traci = target.startswith('traci_')
-    if is_traci:
-      traci_category = target.replace('traci_', '').replace('_', ' ').title()
-      sql = """
-                SELECT 
-                    f.facility_id, f.facility_name, f.state, 
-                    e.unit_id, e.reporting_year, e.primary_fuel_type,
-                    e.sum_of_the_operating_time, e.heat_input_mmbtu, e.gross_load_mwh,
-                    ti.calculated_impact_value AS target_val
-                FROM Annual_Emissions e
-                JOIN Facilities f ON e.facility_id = f.facility_id
-                JOIN Emissions_TRACI_Impacts ti ON e.emission_id = ti.emission_id
-                JOIN TRACI_Factors t ON ti.traci_id = t.traci_id
-                WHERE t.category = %s
-            """
-      params = [traci_category]
+        df = calculate_derived_indicators(df)
+        missing_summary = get_missing_value_summary(df)
+        desc_stats = compute_descriptive_stats(df, variable)
+        grouped_stats = compute_grouped_stats(df, group_by, variable)
+
+        clean_records = records_from_df(df)
+        return json_ok(
+            clean_records[:int(request.args.get('record_limit', 10000))],
+            records=len(clean_records),
+            filters_applied=filters,
+            selected_variable=variable,
+            descriptive_stats=desc_stats,
+            grouped_stats=grouped_stats,
+            missing_value_summary=missing_summary,
+        )
+    except Error as e:
+        return json_err(f"Database error: {str(e)}", 500)
+
+
+# ==========================================
+# 4. TRACI ENVIRONMENTAL IMPACT ASSESSMENT
+# ==========================================
+@app.route("/api/traci/calculate", methods=["GET"])
+def calculate_traci_api():
+    filters = collect_filter_params(request.args)
+    group_by = (request.args.get("group_by") or "").strip()
+
+    conn = None
+    try:
+        df = fetch_emissions_dataframe(filters, limit=100000)
+        if df.empty:
+            return json_ok({
+                "records_aggregated": 0,
+                "categories": [],
+                "factors_used": [],
+                "grouped_impacts": [],
+                "disclaimer": (
+                    "TRACI results represent potential environmental or health impacts for comparative evaluation; "
+                    "they do not measure actual illness, local exposure, or proven environmental damage."
+                )
+            })
+
+        conn = get_db_connection()
+        cursor = conn.cursor(dictionary=True)
+        cursor.execute("SELECT * FROM TRACI_Factors")
+        db_factors = cursor.fetchall()
+        cursor.close()
+
+        summary = compute_traci_impacts(df, db_factors=db_factors)
+
+        # Optional multi-level comparative breakdown (state, fuel, unit_type, reporting_year, facility_name)
+        grouped_impacts = []
+        allowed_groups = {"state", "primary_fuel_type", "unit_type", "reporting_year", "facility_name"}
+        if group_by in allowed_groups and group_by in df.columns:
+            for grp_val, grp_df in df.groupby(group_by):
+                if pd.isna(grp_val) or str(grp_val).strip() == "":
+                    continue
+                grp_res = compute_traci_impacts(grp_df, db_factors=db_factors)
+                cat_map = {c["category"]: c["total_impact"] for c in grp_res["categories"]}
+                grouped_impacts.append({
+                    "group": str(grp_val),
+                    "records": int(len(grp_df)),
+                    "gross_load_mwh": grp_res["total_gross_load_mwh"],
+                    "global_warming_kg_co2_eq": cat_map.get("Global Warming", 0.0),
+                    "acidification_kg_so2_eq": cat_map.get("Acidification", 0.0),
+                    "smog_kg_o3_eq": cat_map.get("Smog Formation", 0.0),
+                    "particulate_kg_pm25_eq": cat_map.get("Human Health Particulate", 0.0),
+                })
+            grouped_impacts.sort(key=lambda x: x["global_warming_kg_co2_eq"], reverse=True)
+
+        summary["grouped_impacts"] = grouped_impacts[:50]
+        return json_ok(summary)
+    except Error as e:
+        return json_err(f"Database error: {str(e)}", 500)
+    finally:
+        if conn and conn.is_connected():
+            conn.close()
+
+
+@app.route("/api/analysis", methods=["GET"])
+def analysis_summary():
+    """Single-facility/year TRACI summary consumed by templates/Analysis.html."""
+    filters = collect_filter_params(request.args)
+    if filters.get("facility_id") is None:
+        return json_err("facility_id is required.", 400)
+
+    conn = None
+    try:
+        df = fetch_emissions_dataframe(filters, limit=100000)
+        if df.empty:
+            return json_err("No emissions records found for that facility and year.", 404)
+
+        conn = get_db_connection()
+        cursor = conn.cursor(dictionary=True)
+        cursor.execute("SELECT * FROM TRACI_Factors")
+        db_factors = cursor.fetchall()
+        cursor.close()
+
+        summary = compute_traci_impacts(df, db_factors=db_factors)
+        by_category = {c["category"]: c for c in summary["categories"]}
+
+        gwp = by_category.get("Global Warming", {})
+        acid = by_category.get("Acidification", {})
+        smog = by_category.get("Smog Formation", {})
+
+        return json_ok({
+            "gwp_total": gwp.get("total_impact"),
+            "ap_total": acid.get("total_impact"),
+            "sp_total": smog.get("total_impact"),
+            "gwp_per_mwh": gwp.get("impact_intensity_per_mwh"),
+            "ap_per_mwh": acid.get("impact_intensity_per_mwh"),
+            "sp_per_mwh": smog.get("impact_intensity_per_mwh"),
+            "traci_version": next(
+                (c.get("traci_version") for c in summary["categories"]), "2.2"
+            ),
+            "factors_used": summary["factors_used"],
+            "categories": summary["categories"],
+            "records_aggregated": summary["records_aggregated"],
+        })
+    except Error as e:
+        return json_err(f"Database error: {str(e)}", 500)
+    finally:
+        if conn and conn.is_connected():
+            conn.close()
+
+
+# ==========================================
+# 5. VISUALIZATION DATA AGGREGATIONS
+# ==========================================
+@app.route("/api/visualizations", methods=["GET"])
+@app.route("/api/visualization/data", methods=["GET"])
+def get_visualization_data():
+    filters = collect_filter_params(request.args)
+
+    try:
+        df = fetch_emissions_dataframe(filters, limit=100000)
+        if df.empty:
+            return json_ok([], message="No records found for visualization.", records=0)
+
+        df = calculate_derived_indicators(df)
+
+        # 1. Yearly Trend
+        trend_df = (
+            df.groupby("reporting_year", as_index=False)
+            .agg(
+                total_co2=("co2_mass_short_tons", "sum"),
+                total_so2=("so2_mass_short_tons", "sum"),
+                total_nox=("nox_mass_short_tons", "sum"),
+                total_load=("gross_load_mwh", "sum"),
+                unit_count=("unit_id", "count"),
+            )
+            .sort_values("reporting_year")
+        )
+
+        # 2. State Summary
+        state_df = (
+            df.groupby("state", as_index=False)
+            .agg(
+                total_co2=("co2_mass_short_tons", "sum"),
+                total_so2=("so2_mass_short_tons", "sum"),
+                total_nox=("nox_mass_short_tons", "sum"),
+                total_load=("gross_load_mwh", "sum"),
+                facility_count=("facility_id", "nunique"),
+            )
+            .sort_values("total_co2", ascending=False)
+        )
+
+        # 3. Fuel Type Summary
+        fuel_df = (
+            df.fillna({"primary_fuel_type": "Unknown"})
+            .groupby("primary_fuel_type", as_index=False)
+            .agg(
+                total_co2=("co2_mass_short_tons", "sum"),
+                total_so2=("so2_mass_short_tons", "sum"),
+                total_nox=("nox_mass_short_tons", "sum"),
+                total_load=("gross_load_mwh", "sum"),
+                unit_count=("unit_id", "count"),
+            )
+            .sort_values("total_co2", ascending=False)
+        )
+
+        # 4. Top 15 Facilities
+        top_fac_df = (
+            df.groupby(["facility_id", "facility_name", "state"], as_index=False)
+            .agg(
+                total_co2=("co2_mass_short_tons", "sum"),
+                total_so2=("so2_mass_short_tons", "sum"),
+                total_nox=("nox_mass_short_tons", "sum"),
+                total_load=("gross_load_mwh", "sum"),
+            )
+            .sort_values("total_co2", ascending=False)
+            .head(15)
+        )
+
+        # 5. Raw rows for scatter, box plots, correlation matrix, geo map, and group hypothesis testing
+        raw_cols = [
+            "facility_id", "facility_name", "state", "latitude", "longitude",
+            "unit_id", "unit_type", "so2_controls", "nox_controls",
+            "reporting_year", "primary_fuel_type",
+            "gross_load_mwh", "heat_input_mmbtu", "sum_of_the_operating_time",
+            "co2_mass_short_tons", "so2_mass_short_tons", "nox_mass_short_tons",
+            "co2_intensity", "so2_intensity", "nox_intensity", "heat_rate"
+        ]
+        avail_cols = [c for c in raw_cols if c in df.columns]
+        # The dashboard filters/aggregates client-side, so it needs the flat rows.
+        raw_records = records_from_df(df[avail_cols])
+
+        return json_ok(
+            raw_records,
+            records=int(len(df)),
+            yearly_trend=records_from_df(trend_df),
+            by_state=records_from_df(state_df),
+            by_fuel=records_from_df(fuel_df),
+            top_facilities=records_from_df(top_fac_df),
+            raw_sample=raw_records[:5000],
+        )
+    except Error as e:
+        return json_err(f"Database error: {str(e)}", 500)
+
+
+# ==========================================
+# 6. MACHINE LEARNING PREDICTION & SENSITIVITY
+# ==========================================
+ALLOWED_PREDICTION_TARGETS = {
+    "co2_mass_short_tons",
+    "so2_mass_short_tons",
+    "nox_mass_short_tons",
+    "gross_load_mwh",
+    "heat_input_mmbtu",
+    "sum_of_the_operating_time",
+}
+
+
+def _resolve_prediction_target(raw_target):
+    val = (raw_target or "co2_mass_short_tons").strip()
+    return val if val in ALLOWED_PREDICTION_TARGETS else "co2_mass_short_tons"
+
+
+@app.route("/api/predict", methods=["GET", "POST"])
+def predict_emissions():
+    payload = request.get_json(silent=True) or {}
+    merged = {**request.args.to_dict(), **{k: v for k, v in payload.items() if v is not None}}
+    filters = collect_filter_params(merged)
+
+    target = _resolve_prediction_target(merged.get("target"))
+    test_year = merged.get("test_year")
+    forecast_year = merged.get("forecast_year")
+
+    try:
+        df = fetch_emissions_dataframe(filters, limit=100000)
+        if df.empty:
+            return json_err("No records found matching the selected filters.", 404)
+
+        results = run_co2_prediction_pipeline(
+            df,
+            target_col=target,
+            test_year=test_year,
+            forecast_year=forecast_year,
+        )
+        return json_ok(results)
+    except ValueError as ve:
+        return json_err(str(ve), 400)
+    except Error as e:
+        return json_err(f"Database error: {str(e)}", 500)
+
+
+@app.route("/api/predict/sensitivity", methods=["POST"])
+def predict_sensitivity():
+    payload = request.get_json(silent=True) or {}
+    filters = collect_filter_params(payload.get("filters", {}))
+    target = _resolve_prediction_target(payload.get("target"))
+
+    try:
+        df = fetch_emissions_dataframe(filters, limit=100000)
+        if df.empty:
+            return json_err("No records found to build sensitivity model.", 404)
+
+        result = run_sensitivity_and_scenarios(
+            df=df,
+            target_col=target,
+            model_choice=payload.get("model_choice", "best"),
+            baseline_inputs=payload.get("baseline_inputs"),
+            sweep_variable=payload.get("sweep_variable", "gross_load_mwh"),
+            min_multiplier=float(payload.get("min_multiplier", 0.6)),
+            max_multiplier=float(payload.get("max_multiplier", 1.4)),
+            steps=int(payload.get("steps", 17)),
+            custom_fuel=payload.get("custom_fuel"),
+        )
+        return json_ok(result)
+    except ValueError as ve:
+        return json_err(str(ve), 400)
+    except Error as e:
+        return json_err(f"Database error: {str(e)}", 500)
+
+
+# ==========================================
+# 7. USER UPLOAD VALIDATION & IMPORT
+# ==========================================
+REQUIRED_UPLOAD_COLS = {"facility_id", "unit_id", "reporting_year"}
+NUMERIC_UPLOAD_COLS = {
+    "facility_id", "reporting_year", "operating_time_count",
+    "sum_of_the_operating_time", "gross_load_mwh", "steam_load_1000_lb",
+    "so2_mass_short_tons", "so2_rate_lbs_mmbtu", "co2_mass_short_tons",
+    "co2_rate_short_tons_mmbtu", "nox_mass_short_tons", "nox_rate_lbs_mmbtu",
+    "heat_input_mmbtu", "latitude", "longitude"
+}
+
+COLUMN_ALIASES = {
+    "facility id": "facility_id",
+    "unit id": "unit_id",
+    "year": "reporting_year",
+    "reporting year": "reporting_year",
+    "facility name": "facility_name",
+    "state": "state",
+    "county": "county",
+    "primary fuel type": "primary_fuel_type",
+    "secondary fuel type": "secondary_fuel_type",
+    "gross load (mwh)": "gross_load_mwh",
+    "gross load": "gross_load_mwh",
+    "steam load (1000 lb)": "steam_load_1000_lb",
+    "so2 mass (short tons)": "so2_mass_short_tons",
+    "so2 mass": "so2_mass_short_tons",
+    "so2 emissions": "so2_mass_short_tons",
+    "co2 mass (short tons)": "co2_mass_short_tons",
+    "co2 mass": "co2_mass_short_tons",
+    "co2 emissions": "co2_mass_short_tons",
+    "nox mass (short tons)": "nox_mass_short_tons",
+    "nox mass": "nox_mass_short_tons",
+    "nox emissions": "nox_mass_short_tons",
+    "heat input (mmbtu)": "heat_input_mmbtu",
+    "heat input": "heat_input_mmbtu",
+    "operating time": "sum_of_the_operating_time",
+    "sum of the operating time": "sum_of_the_operating_time",
+    "unit type": "unit_type",
+    "so2 controls": "so2_controls",
+    "nox controls": "nox_controls",
+    "pm controls": "pm_controls",
+    "hg controls": "hg_controls",
+    "program code": "program_code",
+}
+
+
+def parse_uploaded_file(file_storage):
+    filename = file_storage.filename or "upload.csv"
+    ext = os.path.splitext(filename)[1].lower()
+    raw_bytes = file_storage.read()
+
+    if ext == ".csv":
+        df = pd.read_csv(io.BytesIO(raw_bytes))
+    elif ext in (".xlsx", ".xls"):
+        df = pd.read_excel(io.BytesIO(raw_bytes))
+    elif ext == ".json":
+        df = pd.read_json(io.BytesIO(raw_bytes))
     else:
-      allowed_targets = {
-          'co2_mass_short_tons': 'co2_mass_short_tons',
-          'so2_mass_short_tons': 'so2_mass_short_tons',
-          'nox_mass_short_tons': 'nox_mass_short_tons',
-          'gross_load_mwh': 'gross_load_mwh',
-          'heat_input_mmbtu': 'heat_input_mmbtu',
-          'sum_of_the_operating_time': 'sum_of_the_operating_time',
-      }
-      col_name = allowed_targets.get(target, 'co2_mass_short_tons')
-      sql = f"""
-                SELECT 
-                    f.facility_id, f.facility_name, f.state, 
-                    e.unit_id, e.reporting_year, e.primary_fuel_type,
-                    e.sum_of_the_operating_time, e.heat_input_mmbtu, e.gross_load_mwh,
-                    e.{col_name} AS target_val
-                FROM Annual_Emissions e
-                JOIN Facilities f ON e.facility_id = f.facility_id
-                WHERE e.{col_name} IS NOT NULL
+        raise ValueError(f"Unsupported file format '{ext}'. Allowed formats: CSV, XLSX, JSON.")
+
+    # Normalize column headers
+    renamed = {}
+    for col in df.columns:
+        clean_c = str(col).strip().lower()
+        renamed[col] = COLUMN_ALIASES.get(clean_c, clean_c.replace(" ", "_"))
+    df = df.rename(columns=renamed)
+    return df, filename, ext
+
+
+def validate_upload_df(df):
+    missing_cols = sorted(list(REQUIRED_UPLOAD_COLS - set(df.columns)))
+    if missing_cols:
+        return [], [{"row": 0, "reason": f"Missing required columns: {', '.join(missing_cols)}"}]
+
+    valid_rows = []
+    rejected_rows = []
+
+    for idx, row in df.iterrows():
+        row_num = int(idx) + 2  # 1-indexed + header row
+        reasons = []
+
+        fac_id = pd.to_numeric(row.get("facility_id"), errors="coerce")
+        rep_yr = pd.to_numeric(row.get("reporting_year"), errors="coerce")
+        unit_id = str(row.get("unit_id", "")).strip()
+
+        if pd.isna(fac_id) or int(fac_id) <= 0:
+            reasons.append("Invalid or missing facility_id")
+        if not unit_id or unit_id.lower() == "nan":
+            reasons.append("Missing unit_id")
+        if pd.isna(rep_yr) or int(rep_yr) < 1990 or int(rep_yr) > 2100:
+            reasons.append("Invalid reporting_year (must be 1990-2100)")
+
+        clean_rec = {}
+        for col in df.columns:
+            val = row.get(col)
+            if pd.isna(val):
+                clean_rec[col] = None
+            elif col in NUMERIC_UPLOAD_COLS:
+                num_v = pd.to_numeric(val, errors="coerce")
+                if pd.isna(num_v):
+                    reasons.append(f"Non-numeric value in '{col}': {val}")
+                elif col in ("co2_mass_short_tons", "so2_mass_short_tons", "nox_mass_short_tons", "gross_load_mwh", "heat_input_mmbtu") and float(num_v) < 0:
+                    reasons.append(f"Negative value not allowed in '{col}': {val}")
+                else:
+                    clean_rec[col] = int(num_v) if col in ("facility_id", "reporting_year", "operating_time_count") else float(num_v)
+            else:
+                clean_rec[col] = str(val).strip()
+
+        if reasons:
+            rejected_rows.append({
+                "row": row_num,
+                "facility_id": None if pd.isna(fac_id) else int(fac_id),
+                "unit_id": unit_id,
+                "reason": "; ".join(reasons)
+            })
+        else:
+            valid_rows.append(clean_rec)
+
+    return valid_rows, rejected_rows
+
+
+@app.route("/api/upload/validate", methods=["POST"])
+def upload_validate():
+    if "file" not in request.files:
+        return json_err("No file attached under field 'file'.", 400)
+
+    try:
+        df, filename, ext = parse_uploaded_file(request.files["file"])
+        missing_cols = sorted(list(REQUIRED_UPLOAD_COLS - set(df.columns)))
+        missing_values = int(df.isnull().sum().sum())
+        duplicate_rows = int(df.duplicated().sum())
+
+        validation_results = {
+            "missing_values": missing_values,
+            "duplicate_rows": duplicate_rows,
+            "missing_columns": missing_cols,
+        }
+
+        if missing_cols:
+            return json_err(
+                f"Missing required columns: {', '.join(missing_cols)}",
+                400,
+                validation_results=validation_results,
+            )
+
+        valid_rows, rejected_rows = validate_upload_df(df)
+        validation_results["rejected_count"] = len(rejected_rows)
+
+        return json_ok(
+            {
+                "file_name": filename,
+                "file_type": ext,
+                "total_rows": int(len(df)),
+                "valid_count": len(valid_rows),
+                "rejected_count": len(rejected_rows),
+                "preview_valid": valid_rows[:10],
+                "rejected_details": rejected_rows[:50],
+                "validation_results": validation_results,
+            },
+            total_records=int(len(df)),
+            columns=[str(c) for c in df.columns],
+            valid_count=len(valid_rows),
+            rejected_count=len(rejected_rows),
+            validation_results=validation_results,
+        )
+    except ValueError as ve:
+        return json_err(str(ve), 400)
+    except Exception as e:
+        return json_err(f"Failed to parse uploaded file: {str(e)}", 400)
+
+
+@app.route("/api/upload/import", methods=["POST"])
+def upload_import():
+    if "file" not in request.files:
+        return json_err("No file attached under field 'file'.", 400)
+
+    dataset_name = (request.form.get("dataset_name") or "").strip()
+    data_source = (request.form.get("data_source") or "User Upload").strip()
+    notes = (request.form.get("notes") or "").strip()
+
+    conn = None
+    try:
+        df, filename, ext = parse_uploaded_file(request.files["file"])
+        valid_rows, rejected_rows = validate_upload_df(df)
+
+        if not valid_rows:
+            return json_err(
+                "No valid rows to import.",
+                400,
+                rejected_count=len(rejected_rows),
+                rejected_details=rejected_rows[:50],
+            )
+
+        conn = get_db_connection()
+        cursor = conn.cursor()
+
+        # 1. Insert Dataset_Metadata provenance row
+        rep_years = [r["reporting_year"] for r in valid_rows if r.get("reporting_year")]
+        primary_yr = max(set(rep_years), key=rep_years.count) if rep_years else None
+        cursor.execute(
             """
-      params = []
+            INSERT INTO Dataset_Metadata
+            (dataset_name, data_source, reporting_year, granularity, original_filename,
+             raw_records_count, accepted_records_count, rejected_records_count, notes)
+            VALUES (%s, %s, %s, 'Annual', %s, %s, %s, %s, %s)
+            """,
+            (
+                dataset_name or filename,
+                data_source,
+                primary_yr,
+                filename,
+                int(len(df)),
+                len(valid_rows),
+                len(rejected_rows),
+                notes,
+            ),
+        )
+        metadata_id = cursor.lastrowid
 
-    if state:
-      sql += ' AND f.state = %s'
-      params.append(state)
-    if fuel:
-      sql += ' AND e.primary_fuel_type = %s'
-      params.append(fuel)
+        # 2. Upsert Facilities, Units, and Annual_Emissions
+        imported_count = 0
+        for rec in valid_rows:
+            fac_id = rec["facility_id"]
+            fac_name = rec.get("facility_name") or f"Facility {fac_id}"
+            state = (rec.get("state") or "")[:50] or None
+            county = rec.get("county")
+            lat = rec.get("latitude")
+            lon = rec.get("longitude")
+            src_cat = rec.get("source_category")
 
-    df = pd.read_sql(sql, connection, params=params)
+            cursor.execute(
+                """
+                INSERT INTO Facilities (facility_id, facility_name, state, county, latitude, longitude, source_category)
+                VALUES (%s, %s, %s, %s, %s, %s, %s)
+                ON DUPLICATE KEY UPDATE
+                    facility_name = COALESCE(VALUES(facility_name), facility_name),
+                    state = COALESCE(VALUES(state), state),
+                    county = COALESCE(VALUES(county), county),
+                    latitude = COALESCE(VALUES(latitude), latitude),
+                    longitude = COALESCE(VALUES(longitude), longitude)
+                """,
+                (fac_id, fac_name, state, county, lat, lon, src_cat),
+            )
 
-    if df.empty or len(df) < 10:
-      return jsonify({
-          'status': 'error',
-          'message': (
-              'Insufficient data records matching the selected filters to train'
-              ' models.'
-          ),
-      }), 400
+            unit_id = rec["unit_id"]
+            cursor.execute(
+                """
+                INSERT INTO Units (facility_id, unit_id, unit_type, so2_controls, nox_controls, pm_controls)
+                VALUES (%s, %s, %s, %s, %s, %s)
+                ON DUPLICATE KEY UPDATE
+                    unit_type = COALESCE(VALUES(unit_type), unit_type),
+                    so2_controls = COALESCE(VALUES(so2_controls), so2_controls),
+                    nox_controls = COALESCE(VALUES(nox_controls), nox_controls),
+                    pm_controls = COALESCE(VALUES(pm_controls), pm_controls)
+                """,
+                (
+                    fac_id,
+                    unit_id,
+                    rec.get("unit_type"),
+                    rec.get("so2_controls"),
+                    rec.get("nox_controls"),
+                    rec.get("pm_controls"),
+                ),
+            )
 
-    result = run_co2_prediction_pipeline(
-        df,
-        target_col='target_val',
-        test_year=test_year,
-        forecast_year=forecast_year,
-    )
-    result['target_variable'] = target
+            cursor.execute(
+                """
+                INSERT INTO Annual_Emissions (
+                    facility_id, unit_id, metadata_id, reporting_year,
+                    operating_time_count, sum_of_the_operating_time,
+                    gross_load_mwh, steam_load_1000_lb,
+                    so2_mass_short_tons, so2_rate_lbs_mmbtu,
+                    co2_mass_short_tons, co2_rate_short_tons_mmbtu,
+                    nox_mass_short_tons, nox_rate_lbs_mmbtu,
+                    heat_input_mmbtu, primary_fuel_type, secondary_fuel_type,
+                    hg_controls, program_code
+                ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+                ON DUPLICATE KEY UPDATE
+                    metadata_id = VALUES(metadata_id),
+                    operating_time_count = COALESCE(VALUES(operating_time_count), operating_time_count),
+                    sum_of_the_operating_time = COALESCE(VALUES(sum_of_the_operating_time), sum_of_the_operating_time),
+                    gross_load_mwh = COALESCE(VALUES(gross_load_mwh), gross_load_mwh),
+                    steam_load_1000_lb = COALESCE(VALUES(steam_load_1000_lb), steam_load_1000_lb),
+                    so2_mass_short_tons = COALESCE(VALUES(so2_mass_short_tons), so2_mass_short_tons),
+                    so2_rate_lbs_mmbtu = COALESCE(VALUES(so2_rate_lbs_mmbtu), so2_rate_lbs_mmbtu),
+                    co2_mass_short_tons = COALESCE(VALUES(co2_mass_short_tons), co2_mass_short_tons),
+                    co2_rate_short_tons_mmbtu = COALESCE(VALUES(co2_rate_short_tons_mmbtu), co2_rate_short_tons_mmbtu),
+                    nox_mass_short_tons = COALESCE(VALUES(nox_mass_short_tons), nox_mass_short_tons),
+                    nox_rate_lbs_mmbtu = COALESCE(VALUES(nox_rate_lbs_mmbtu), nox_rate_lbs_mmbtu),
+                    heat_input_mmbtu = COALESCE(VALUES(heat_input_mmbtu), heat_input_mmbtu),
+                    primary_fuel_type = COALESCE(VALUES(primary_fuel_type), primary_fuel_type),
+                    secondary_fuel_type = COALESCE(VALUES(secondary_fuel_type), secondary_fuel_type),
+                    hg_controls = COALESCE(VALUES(hg_controls), hg_controls),
+                    program_code = COALESCE(VALUES(program_code), program_code)
+                """,
+                (
+                    fac_id,
+                    unit_id,
+                    metadata_id,
+                    rec["reporting_year"],
+                    rec.get("operating_time_count"),
+                    rec.get("sum_of_the_operating_time"),
+                    rec.get("gross_load_mwh"),
+                    rec.get("steam_load_1000_lb"),
+                    rec.get("so2_mass_short_tons"),
+                    rec.get("so2_rate_lbs_mmbtu"),
+                    rec.get("co2_mass_short_tons"),
+                    rec.get("co2_rate_short_tons_mmbtu"),
+                    rec.get("nox_mass_short_tons"),
+                    rec.get("nox_rate_lbs_mmbtu"),
+                    rec.get("heat_input_mmbtu"),
+                    rec.get("primary_fuel_type"),
+                    rec.get("secondary_fuel_type"),
+                    rec.get("hg_controls"),
+                    rec.get("program_code"),
+                ),
+            )
+            imported_count += 1
 
-    return jsonify({'status': 'success', 'data': result}), 200
+        # 3. Audit entry in Uploaded_Datasets
+        cursor.execute(
+            """
+            INSERT INTO Uploaded_Datasets (file_name, file_type, total_records, status, file_data)
+            VALUES (%s, %s, %s, 'Imported', %s)
+            """,
+            (filename, ext, imported_count, json.dumps(valid_rows[:100])),
+        )
+        upload_id = cursor.lastrowid
+        cursor.close()
 
-  except Exception as error:
-    print('Prediction route error:', error)
-    return jsonify({'status': 'error', 'message': str(error)}), 500
+        return json_ok(
+            {
+                "message": f"Successfully imported {imported_count} records.",
+                "metadata_id": metadata_id,
+                "upload_id": upload_id,
+                "imported_count": imported_count,
+                "rejected_count": len(rejected_rows),
+                "rejected_details": rejected_rows[:50],
+            },
+            total_records=imported_count,
+            upload_id=upload_id,
+            metadata_id=metadata_id,
+            imported_count=imported_count,
+            rejected_count=len(rejected_rows),
+        ), 201
+    except ValueError as ve:
+        return json_err(str(ve), 400)
+    except Error as e:
+        return json_err(f"Database error during import: {str(e)}", 500)
+    finally:
+        if conn and conn.is_connected():
+            conn.close()
 
-  finally:
-    if connection and connection.is_connected():
-      connection.close()
+
+@app.route("/api/uploads/history", methods=["GET"])
+def uploads_history():
+    conn = None
+    try:
+        conn = get_db_connection()
+        cursor = conn.cursor(dictionary=True)
+        cursor.execute(
+            """
+            SELECT metadata_id, dataset_name, data_source, reporting_year,
+                   original_filename, raw_records_count, accepted_records_count,
+                   rejected_records_count, processed_date, notes
+            FROM Dataset_Metadata
+            ORDER BY processed_date DESC
+            LIMIT 50
+            """
+        )
+        rows = cursor.fetchall()
+        cursor.close()
+        return json_ok(rows, history=rows)
+    except Error as e:
+        return json_err(f"Database error: {str(e)}", 500)
+    finally:
+        if conn and conn.is_connected():
+            conn.close()
+
+
+# ==========================================
+# 8. EXPORT & REPRODUCIBILITY PACKAGE (Section 7)
+# ==========================================
+@app.route("/api/export", methods=["GET"])
+def export_data():
+    filters = collect_filter_params(request.args)
+    export_type = (request.args.get("export_type") or "emissions").strip().lower()
+    export_format = (request.args.get("format") or "csv").strip().lower()
+    source_filter = (request.args.get("source") or "").strip()
+    variable = (request.args.get("variable") or "co2_mass_short_tons").strip()
+    group_by = (request.args.get("group_by") or "state").strip()
+
+    try:
+        df = fetch_emissions_dataframe(filters, limit=100000)
+
+        if source_filter and not df.empty and "data_source" in df.columns:
+            df = df[df["data_source"].fillna("").str.contains(source_filter, case=False, na=False)]
+
+        if df.empty:
+            return json_err("No data matched the export filters.", 404)
+
+        df = calculate_derived_indicators(df)
+
+        repro_metadata = {
+            "exported_at_utc": datetime.utcnow().isoformat() + "Z",
+            "export_type": export_type,
+            "filters_applied": filters,
+            "source_filter": source_filter or "All Sources",
+            "records_included": int(len(df)),
+            "derived_formulas": {
+                "co2_intensity": "co2_mass_short_tons / gross_load_mwh",
+                "so2_intensity": "so2_mass_short_tons / gross_load_mwh",
+                "nox_intensity": "nox_mass_short_tons / gross_load_mwh",
+                "heat_rate": "heat_input_mmbtu / gross_load_mwh",
+                "short_ton_to_kg": 907.18474
+            }
+        }
+
+        if export_type == "traci":
+            conn = get_db_connection()
+            cursor = conn.cursor(dictionary=True)
+            cursor.execute("SELECT * FROM TRACI_Factors")
+            db_factors = cursor.fetchall()
+            cursor.close()
+            conn.close()
+
+            traci_res = compute_traci_impacts(df, db_factors=db_factors)
+            if export_format == "json":
+                return Response(
+                    json.dumps({"metadata": repro_metadata, "traci_assessment": traci_res}, indent=2, default=str),
+                    mimetype="application/json",
+                    headers={"Content-Disposition": "attachment; filename=epa_traci_assessment.json"},
+                )
+            out_df = pd.DataFrame(traci_res["factors_used"])
+            csv_text = out_df.to_csv(index=False)
+            return Response(
+                csv_text,
+                mimetype="text/csv",
+                headers={"Content-Disposition": "attachment; filename=epa_traci_assessment.csv"},
+            )
+
+        if export_type == "summary":
+            desc = compute_descriptive_stats(df, variable)
+            grouped = compute_grouped_stats(df, group_by, variable)
+            if export_format == "json":
+                return Response(
+                    json.dumps({
+                        "metadata": repro_metadata,
+                        "descriptive_stats": desc,
+                        "grouped_stats": grouped
+                    }, indent=2, default=str),
+                    mimetype="application/json",
+                    headers={"Content-Disposition": "attachment; filename=epa_analytical_summary.json"},
+                )
+            out_df = pd.DataFrame(grouped)
+            return Response(
+                out_df.to_csv(index=False),
+                mimetype="text/csv",
+                headers={"Content-Disposition": "attachment; filename=epa_analytical_summary.csv"},
+            )
+
+        if export_type == "predictions":
+            pred_target = _resolve_prediction_target(variable)
+            pred_res = run_co2_prediction_pipeline(df, target_col=pred_target)
+            pred_meta = {
+                **repro_metadata,
+                "pipeline_version": pred_res.get("pipeline_version", PIPELINE_VERSION),
+                "target": pred_target,
+                "split_method": pred_res.get("split_method"),
+                "train_records": pred_res.get("train_records"),
+                "test_records": pred_res.get("test_records"),
+                "features_used": pred_res.get("features_used"),
+                "model_hyperparameters": pred_res.get("model_hyperparameters"),
+                "model_metrics": pred_res.get("model_metrics"),
+                "training_ranges": pred_res.get("training_ranges"),
+            }
+            if export_format == "json":
+                return Response(
+                    json.dumps({"metadata": pred_meta, "prediction_results": pred_res}, indent=2, default=str),
+                    mimetype="application/json",
+                    headers={"Content-Disposition": "attachment; filename=epa_predictions_export.json"},
+                )
+            out_df = pd.DataFrame(pred_res["sample_predictions"])
+            return Response(
+                out_df.to_csv(index=False),
+                mimetype="text/csv",
+                headers={"Content-Disposition": "attachment; filename=epa_predictions_export.csv"},
+            )
+
+        # Default: filtered emissions dataset with derived indicators
+        if export_format == "json":
+            payload = {
+                "metadata": repro_metadata,
+                "records": df.where(pd.notnull(df), None).to_dict(orient="records"),
+            }
+            return Response(
+                json.dumps(payload, indent=2, default=str),
+                mimetype="application/json",
+                headers={"Content-Disposition": "attachment; filename=epa_emissions_export.json"},
+            )
+
+        csv_buffer = io.StringIO()
+        df.to_csv(csv_buffer, index=False)
+        return Response(
+            csv_buffer.getvalue(),
+            mimetype="text/csv",
+            headers={"Content-Disposition": "attachment; filename=epa_emissions_export.csv"},
+        )
+    except Error as e:
+        return json_err(f"Database error during export: {str(e)}", 500)
+
 
 if __name__ == "__main__":
-    app.run(debug=True)
+    app.run(debug=True, host="0.0.0.0", port=int(os.getenv("PORT", 5000)))
