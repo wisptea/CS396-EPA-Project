@@ -232,9 +232,13 @@ WEB PAGE ROUTES:
   GET /                Renders the Homepage
   GET /explorer        Renders the Data Explorer & search page
   GET /facility-detail Renders the Facility Details breakdown page
-  GET /retrieval       Renders the Data Retrieval wizard page
+  GET /retrieve        Renders the Data Retrieval wizard page
+  GET /analysis        Renders the analysis page
+  GET /visualization   Renders the visualization page
+  GET /prediction      Renders the prediction page
   GET /upload          Renders the Spreadsheet Upload & validation page
   GET /download        Renders the Data Export page
+  GET /facility-detail Renders the facility detail page
 
 RESTFUL API ENDPOINTS:
   GET  /api/stats               Summary record counts across all database tables
@@ -245,6 +249,9 @@ RESTFUL API ENDPOINTS:
   GET  /api/search/advanced     Multi-parameter search (state, fuel, year, ranges)
   GET  /api/search/natural      Natural language query parsing
   GET  /api/search/ranking      Ranked queries (top emitters, lowest emitting units)
+  GET  /api/visualization/data  Filtered records for charts, maps, and stats
+  POST /api/predict/sensitivity One-at-a-time sensitivity curves & scenario runs
+  GET  /api/meta/options        Filter/model metadata options (if enabled)
   POST /api/upload/validate     Spreadsheet validation (schema, nulls, duplicates)
   POST /api/upload/import       Ingests validated spreadsheet data into MySQL
   GET  /api/export              Generates dynamic dataset downloads (.csv or .xlsx)
