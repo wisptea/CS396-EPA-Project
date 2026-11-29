@@ -4,7 +4,8 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Emissions Impact Analysis | epaData</title>
+    <title>Emissions Impact &amp; Statistical Analysis | epaData</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
 
     <style>
         * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -16,7 +17,7 @@
             box-shadow: 0 2px 8px rgba(0,0,0,0.12);
         }
         .logo { font-size: 23px; font-weight: bold; }
-        .nav-links { display: flex; gap: 28px; }
+        .nav-links { display: flex; gap: 28px; flex-wrap: wrap; }
         nav a { color: white; text-decoration: none; font-size: 15px; }
         nav a:hover { color: #b7d7b0; }
 
@@ -24,22 +25,43 @@
             background: linear-gradient(110deg, #123524, #275940);
             color: white; padding: 60px 8%;
         }
-        .header-content { max-width: 1100px; margin: auto; }
+        .header-content { max-width: 1700px; margin: auto; }
         .page-label { color: #b9d7b5; text-transform: uppercase; letter-spacing: 1.5px; font-size: 13px; font-weight: bold; margin-bottom: 10px; }
         .page-header h1 { font-size: 42px; margin-bottom: 10px; }
-        .page-header p { color: #e1eee0; max-width: 700px; }
+        .page-header p { color: #e1eee0; max-width: 740px; font-size: 16px; }
 
-        main { width: 86%; max-width: 1100px; margin: 45px auto; }
-        .panel { background-color: white; border: 1px solid #e1e8df; border-radius: 12px; padding: 30px; margin-bottom: 25px; box-shadow: 0 3px 12px rgba(18,53,36,0.06); }
-        .panel-header { margin-bottom: 25px; }
-        .panel-header h2 { color: #123524; font-size: 23px; margin-bottom: 5px; }
+        main { width: 96%; max-width: 1700px; margin: 35px auto; }
+        .panel {
+            background-color: white; border: 1px solid #e1e8df; border-radius: 12px;
+            padding: 30px 36px; margin-bottom: 25px; box-shadow: 0 3px 12px rgba(18,53,36,0.06);
+        }
+        .panel-header { margin-bottom: 22px; display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; flex-wrap: wrap; }
+        .panel-header h2 { color: #123524; font-size: 23px; margin-bottom: 4px; }
         .panel-header p { color: #6b7971; font-size: 14px; }
+        .step {
+            display: inline-block; background-color: #dcebd8; color: #174c32;
+            font-size: 12px; font-weight: bold; padding: 5px 10px; border-radius: 15px; margin-bottom: 8px;
+        }
 
-        .form-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 20px; }
+        .status-banner {
+            display: none; padding: 14px 18px; border-radius: 8px; margin-bottom: 20px;
+            font-size: 14px; font-weight: bold; border: 1px solid transparent;
+        }
+        .status-banner.error {
+            display: block; background-color: #fdf0ed; color: #9c2b1d; border-color: #f0c5be;
+        }
+        .status-banner.info {
+            display: block; background-color: #edf5ef; color: #174c32; border-color: #c7decb;
+        }
+
+        .form-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; }
         .form-group { display: flex; flex-direction: column; }
-        label { font-size: 13px; font-weight: bold; color: #405147; margin-bottom: 7px; }
-        input, select { padding: 12px; border: 1px solid #cbd5cb; border-radius: 6px; font-size: 14px; outline: none; background-color: white; }
-        input:focus, select:focus { border-color: #4f805e; box-shadow: 0 0 0 3px rgba(79,128,94,0.1); }
+        label { font-size: 13px; font-weight: bold; color: #405147; margin-bottom: 6px; }
+        input, select {
+            padding: 11px 12px; border: 1px solid #cbd5cb; border-radius: 6px;
+            font-size: 14px; outline: none; background-color: white;
+        }
+        input:focus, select:focus { border-color: #4f805e; box-shadow: 0 0 0 3px rgba(79,128,94,0.12); }
 
         .method-strip {
             margin-top: 20px; background-color: #f7faf6; border: 1px solid #dce6da;
@@ -52,33 +74,101 @@
         .method-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
         .method-item strong { color: #123524; }
 
-        .button-row { display: flex; gap: 12px; margin-top: 25px; }
-        .analyze-button { background-color: #1f5b3b; color: white; border: none; padding: 13px 25px; border-radius: 6px; font-size: 15px; font-weight: bold; cursor: pointer; }
-        .analyze-button:hover { background-color: #123524; }
-
-        .metrics-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 20px; margin-top: 20px; }
-        .metric-card { background-color: #f7faf6; border: 1px solid #e0e8df; border-radius: 10px; padding: 20px; }
-        .metric-label { color: #68766d; font-size: 13px; font-weight: bold; margin-bottom: 6px; text-transform: uppercase; }
-        .metric-value { color: #103e2d; font-size: 24px; font-weight: bold; }
-        .metric-unit { color: #758078; font-size: 12px; margin-top: 4px; }
-        .metric-sub { color: #536158; font-size: 12px; margin-top: 8px; }
-
-        .meta-box {
-            margin-top: 20px; background-color: #f7faf6; border: 1px solid #e0e8df;
-            border-radius: 10px; padding: 16px 20px; font-size: 13px; color: #405147;
+        .button-row { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 22px; align-items: center; }
+        .analyze-button {
+            background-color: #1f5b3b; color: white; border: none; padding: 12px 24px;
+            border-radius: 6px; font-size: 15px; font-weight: bold; cursor: pointer;
         }
+        .analyze-button:hover { background-color: #123524; }
+        .analyze-button:disabled { background-color: #aeb9af; cursor: not-allowed; }
+        .secondary-button {
+            background-color: #edf2ec; color: #34463d; border: 1px solid #d6dfd4;
+            padding: 11px 18px; border-radius: 6px; font-size: 14px; font-weight: bold; cursor: pointer;
+        }
+        .secondary-button:hover { background-color: #e1e9df; }
+
+        .scope-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; margin-bottom: 20px; }
+        .scope-card {
+            background-color: #edf3ea; border: 1px solid #d5e2d2; border-radius: 10px; padding: 14px 16px;
+        }
+        .scope-card .label { font-size: 11.5px; font-weight: bold; text-transform: uppercase; color: #4e6156; }
+        .scope-card .val { font-size: 20px; font-weight: bold; color: #123524; margin-top: 2px; }
+        .scope-card .sub { font-size: 12px; color: #68766d; }
+
+        .metrics-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; margin-top: 10px; }
+        .metric-card {
+            background-color: #f7faf6; border: 1px solid #dce6da; border-radius: 10px;
+            padding: 18px; display: flex; flex-direction: column; justify-content: space-between;
+        }
+        .metric-label { color: #68766d; font-size: 12px; font-weight: bold; margin-bottom: 6px; text-transform: uppercase; letter-spacing: 0.4px; }
+        .metric-value { color: #103e2d; font-size: 22px; font-weight: bold; word-break: break-word; }
+        .metric-unit { color: #1f5b3b; font-size: 12.5px; font-weight: bold; margin-top: 3px; }
+        .metric-sub { color: #536158; font-size: 12px; margin-top: 8px; padding-top: 8px; border-top: 1px solid #e3ebe1; }
+        .contrib-list { margin-top: 6px; font-size: 11.5px; color: #405147; }
+
+        .charts-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 22px; margin-top: 22px; }
+        .chart-box {
+            background-color: #fafcfa; border: 1px solid #e1e8df; border-radius: 10px;
+            padding: 18px; height: 340px;
+        }
+        .chart-box h3 { color: #123524; font-size: 16px; margin-bottom: 4px; }
+        .chart-box p { color: #6b7971; font-size: 12px; margin-bottom: 10px; }
+        .canvas-wrap { position: relative; height: 245px; width: 100%; }
+
+        .stats-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 12px; margin-top: 14px; }
+        .stat-pill {
+            background-color: #f7faf6; border: 1px solid #dce6da; border-radius: 8px; padding: 12px;
+        }
+        .stat-pill span { display: block; font-size: 11.5px; color: #68766d; text-transform: uppercase; font-weight: bold; }
+        .stat-pill strong { font-size: 16px; color: #123524; }
+
+        .table-container { overflow-x: auto; margin-top: 14px; }
+        table { width: 100%; border-collapse: collapse; }
+        th {
+            background-color: #edf3ea; color: #174c32; text-align: left; padding: 12px 10px;
+            font-size: 12.5px; border-bottom: 2px solid #d6e1d4; white-space: nowrap;
+        }
+        td { padding: 11px 10px; border-bottom: 1px solid #e4e9e3; color: #405147; font-size: 13.5px; }
+        tbody tr:hover { background-color: #f8faf7; }
+        .badge {
+            display: inline-block; background-color: #e5f0e3; color: #174c32;
+            padding: 3px 9px; border-radius: 12px; font-size: 11.5px; font-weight: bold;
+        }
+
         .caveat-note {
-            margin-top: 14px; padding: 12px 16px; background-color: #edf3ea;
-            border-left: 4px solid #1f5b3b; border-radius: 4px; font-size: 13px; color: #34463d;
+            margin-top: 18px; padding: 14px 18px; background-color: #edf3ea;
+            border-left: 4px solid #1f5b3b; border-radius: 6px; font-size: 13px; color: #34463d;
         }
 
         footer { background-color: #0d2b1c; color: #d7e4da; padding: 30px 8%; margin-top: 60px; }
-        .footer-content { max-width: 1100px; margin: auto; display: flex; justify-content: space-between; }
+        .footer-content { max-width: 1700px; margin: auto; display: flex; justify-content: space-between; gap: 20px; }
         footer strong { color: white; }
         footer p { font-size: 14px; }
 
+        @media (max-width: 1050px) {
+            .form-grid { grid-template-columns: repeat(2, 1fr); }
+            .metrics-grid, .scope-grid { grid-template-columns: repeat(2, 1fr); }
+            .stats-grid { grid-template-columns: repeat(3, 1fr); }
+            .charts-grid { grid-template-columns: 1fr; }
+        }
         @media (max-width: 750px) {
-            .form-grid, .metrics-grid, .method-grid { grid-template-columns: 1fr; }
+            .form-grid, .metrics-grid, .method-grid, .scope-grid, .stats-grid { grid-template-columns: 1fr; }
+            nav { flex-direction: column; gap: 14px; }
+        }
+
+        .chart-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; }
+        .small-button {
+            background-color: #edf2ec; color: #34463d; border: 1px solid #d6dfd4;
+            padding: 5px 10px; border-radius: 6px; font-size: 12px; font-weight: bold; cursor: pointer; white-space: nowrap;
+        }
+        .small-button:hover { background-color: #e1e9df; }
+        .var-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+        .group-controls { display: flex; flex-wrap: wrap; gap: 16px; align-items: flex-end; margin-top: 26px; }
+        .group-controls .form-group { min-width: 220px; }
+        .muted-note { color: #6b7971; font-size: 12.5px; margin-top: 8px; }
+        .form-section-label {
+            grid-column: 1 / -1; font-size: 12px; font-weight: bold; text-transform: uppercase;
+            letter-spacing: 0.7px; color: #174c32; margin-top: 6px;
         }
     </style>
 </head>
@@ -102,154 +192,1460 @@
 
 <header class="page-header">
     <div class="header-content">
-        <div class="page-label">Environmental Evaluation</div>
-        <h1>Emissions Impact Analysis</h1>
-        <p>Evaluate emissions records using EPA TRACI characterization factors to assess environmental impact potentials.</p>
+        <div class="page-label">Environmental Impact &amp; Statistical Evaluation</div>
+        <h1>EPA TRACI 2.2 Impact &amp; Performance Analysis</h1>
+        <p>
+            Build a filtered analytical dataset across facilities, units, states, fuels, and reporting years;
+            compute derived performance indicators and descriptive statistics; and evaluate potential environmental
+            and human-health impacts using verified EPA TRACI 2.2 air-emission characterization factors.
+        </p>
     </div>
 </header>
 
 <main>
+    <div id="statusBanner" class="status-banner" role="alert"></div>
+
+    <!-- STEP 1: ANALYTICAL DATASET BUILDER -->
     <div class="panel">
         <div class="panel-header">
-            <h2>Select Facility &amp; Year</h2>
-            <p>Provide a facility ID and reporting year to execute TRACI evaluation factors (1 short ton = 907.18474 kg).</p>
+            <div>
+                <span class="step">STEP 1</span>
+                <h2>Analytical Dataset Builder &amp; TRACI Scope</h2>
+                <p>Every filter is optional; leave fields blank to analyse the full dataset. The URL updates with each run, so any analysis can be reproduced by sharing the link.</p>
+            </div>
         </div>
+
         <div class="form-grid">
+            <div class="form-section-label">Reporting period &amp; location</div>
             <div class="form-group">
-                <label for="analysisFacilityId">Facility ID (ORISPL)</label>
-                <input type="text" id="analysisFacilityId" placeholder="e.g. 3" oninput="syncAnalysisCharacteristics()">
+                <label for="analysisYearFrom">Reporting Year — From</label>
+                <select id="analysisYearFrom" onchange="syncAnalysisCharacteristics()">
+                    <option value="">Earliest available</option>
+                </select>
             </div>
             <div class="form-group">
-                <label for="analysisYear">Reporting Year</label>
-                <select id="analysisYear" onchange="syncAnalysisCharacteristics()">
-                    <option value="2025">2025</option>
-                    <option value="2024">2024</option>
-                    <option value="2023">2023</option>
-                    <option value="2022">2022</option>
+                <label for="analysisYearTo">Reporting Year — To</label>
+                <select id="analysisYearTo" onchange="syncAnalysisCharacteristics()">
+                    <option value="">Latest available</option>
+                </select>
+            </div>
+            <div class="form-group">
+                <label for="analysisState">State</label>
+                <select id="analysisState" onchange="syncAnalysisCharacteristics()">
+                    <option value="">All States</option>
+                </select>
+            </div>
+            <div class="form-group">
+                <label for="analysisFacilityId">Facility ID (ORISPL)</label>
+                <input type="text" id="analysisFacilityId" inputmode="numeric" placeholder="e.g. 3 (or blank for all)" oninput="syncAnalysisCharacteristics()">
+            </div>
+            <div class="form-group">
+                <label for="analysisUnitId">Generating Unit ID</label>
+                <input type="text" id="analysisUnitId" placeholder="e.g. 1 (or blank for all)" oninput="syncAnalysisCharacteristics()">
+            </div>
+
+            <div class="form-section-label">Unit characteristics</div>
+            <div class="form-group">
+                <label for="analysisFuel">Primary Fuel Type</label>
+                <select id="analysisFuel" onchange="syncAnalysisCharacteristics()">
+                    <option value="">All Fuel Types</option>
+                </select>
+            </div>
+            <div class="form-group">
+                <label for="analysisUnitType">Unit Type</label>
+                <select id="analysisUnitType" onchange="syncAnalysisCharacteristics()">
+                    <option value="">All Unit Types</option>
+                </select>
+            </div>
+            <div class="form-group">
+                <label for="analysisControls">Control Technology</label>
+                <input type="text" id="analysisControls" placeholder="e.g. Scrubber, SCR" oninput="syncAnalysisCharacteristics()">
+            </div>
+            <div class="form-group">
+                <label for="analysisProgram">Emissions Program</label>
+                <input type="text" id="analysisProgram" placeholder="e.g. ARP, CSAPR" oninput="syncAnalysisCharacteristics()">
+            </div>
+            <div class="form-group">
+                <label for="analysisMinOp">Minimum Operating Time (hours)</label>
+                <input type="number" id="analysisMinOp" min="0" step="any" placeholder="e.g. 500" oninput="syncAnalysisCharacteristics()">
+            </div>
+            <div class="form-group">
+                <label for="analysisMinLoad">Minimum Gross Load (MWh)</label>
+                <input type="number" id="analysisMinLoad" min="0" step="any" placeholder="e.g. 1000" oninput="syncAnalysisCharacteristics()">
+            </div>
+
+            <div class="form-section-label">Statistics options</div>
+            <div class="form-group">
+                <label for="statsVariable">Descriptive Statistics Variable</label>
+                <select id="statsVariable" onchange="onVariableChange()">
+                    <option value="co2_mass_short_tons" selected>CO₂ Mass (Short Tons)</option>
+                    <option value="so2_mass_short_tons">SO₂ Mass (Short Tons)</option>
+                    <option value="nox_mass_short_tons">NOₓ Mass (Short Tons)</option>
+                    <option value="gross_load_mwh">Gross Load (MWh)</option>
+                    <option value="heat_input_mmbtu">Heat Input (MMBtu)</option>
+                    <option value="sum_of_the_operating_time">Operating Time (Hours)</option>
+                    <option value="co2_intensity">CO₂ Intensity (tons / MWh)</option>
+                    <option value="so2_intensity">SO₂ Intensity (tons / MWh)</option>
+                    <option value="nox_intensity">NOₓ Intensity (tons / MWh)</option>
+                    <option value="heat_rate">Heat Rate (MMBtu / MWh)</option>
+                    <option value="operating_utilization_pct">Operating Utilization (%)</option>
+                </select>
+            </div>
+            <div class="form-group">
+                <label for="groupBy">Group Statistics By</label>
+                <select id="groupBy" onchange="onGroupByChange()">
+                    <option value="state" selected>State</option>
+                    <option value="fuel">Primary Fuel Type</option>
+                    <option value="unit_type">Unit Type</option>
+                    <option value="year">Reporting Year</option>
+                    <option value="facility">Facility</option>
                 </select>
             </div>
         </div>
 
         <div class="method-strip">
-            <div class="method-strip-title">TRACI Characterization &amp; Conversion Characteristics</div>
+            <div class="method-strip-title">TRACI 2.2 Characterization &amp; Conversion Methodology</div>
             <div class="method-grid">
-                <div class="method-item"><strong>Target Selection:</strong> <span id="charAnalysisScope">Facility: Not set • Year: 2026</span></div>
-                <div class="method-item"><strong>Categories:</strong> Global Warming, Acidification, Smog Air</div>
-                <div class="method-item"><strong>Unit Basis:</strong> Short tons converted to kg (907.18474 kg/ton)</div>
+                <div class="method-item"><strong>Active Scope:</strong> <span id="charAnalysisScope">All Facilities • All Years</span></div>
+                <div class="method-item"><strong>Impact Categories:</strong> Global Warming, Acidification, Smog Formation, Human Health Particulate</div>
+                <div class="method-item"><strong>Exact Mass Conversion:</strong> 1 short ton = 907.18474 kg (air-emission medium only)</div>
             </div>
         </div>
 
         <div class="button-row">
-            <button type="button" class="analyze-button" onclick="runAnalysis()">Run TRACI Analysis</button>
+            <button type="button" class="analyze-button" id="runAnalysisBtn" onclick="runAnalysis()">Run TRACI &amp; Statistical Analysis</button>
+            <button type="button" class="secondary-button" onclick="resetAnalysisFilters()">Reset Filters</button>
+            <button type="button" class="secondary-button export-btn" onclick="exportAnalysisCsv()" disabled>Export TRACI Audit Trail (CSV)</button>
+            <button type="button" class="secondary-button export-btn" onclick="exportAnalysisJson()" disabled>Export Full Report (JSON)</button>
+            <button type="button" class="secondary-button export-btn" onclick="downloadFromServer('summary')" disabled>Export Summary Statistics (CSV)</button>
+            <button type="button" class="secondary-button export-btn" onclick="downloadFromServer('emissions')" disabled>Export Filtered Dataset (CSV)</button>
         </div>
     </div>
 
-    <div class="panel" id="resultsPanel" style="display: none;">
-        <div class="panel-header">
-            <h2>Impact Evaluation Results</h2>
-            <p id="resultSubtitle">Calculated environmental characterization metrics by impact category.</p>
-        </div>
-        <div class="metrics-grid">
-            <div class="metric-card">
-                <div class="metric-label">Global Warming Potential</div>
-                <div class="metric-value" id="gwpValue">—</div>
-                <div class="metric-unit">kg CO₂ eq</div>
-                <div class="metric-sub" id="gwpIntensity">Intensity: —</div>
+    <!-- RESULTS CONTAINER -->
+    <div id="resultsPanel" style="display: none;">
+
+        <!-- STEP 2: SELECTED DATASET -->
+        <div class="panel">
+            <div class="panel-header">
+                <div>
+                    <span class="step">STEP 2</span>
+                    <h2>Selected Analytical Dataset</h2>
+                    <p>What the current filters include, and how complete each analysis variable is.</p>
+                </div>
             </div>
-            <div class="metric-card">
-                <div class="metric-label">Acidification Potential</div>
-                <div class="metric-value" id="apValue">—</div>
-                <div class="metric-unit">kg SO₂ eq</div>
-                <div class="metric-sub" id="apIntensity">Intensity: —</div>
+
+            <div class="scope-grid">
+                <div class="scope-card"><div class="label">Records</div><div class="val" id="selRecords">—</div><div class="sub">facility / unit / year rows</div></div>
+                <div class="scope-card"><div class="label">Facilities</div><div class="val" id="selFacilities">—</div><div class="sub">distinct facility IDs</div></div>
+                <div class="scope-card"><div class="label">Generating Units</div><div class="val" id="selUnits">—</div><div class="sub">distinct facility + unit pairs</div></div>
+                <div class="scope-card"><div class="label">Reporting Years</div><div class="val" id="selYears">—</div><div class="sub" id="selYearsSub">&nbsp;</div></div>
             </div>
-            <div class="metric-card">
-                <div class="metric-label">Smog Air Potential</div>
-                <div class="metric-value" id="spValue">—</div>
-                <div class="metric-unit">kg O₃ eq / kg NOx eq</div>
-                <div class="metric-sub" id="spIntensity">Intensity: —</div>
+
+            <div class="status-banner" id="rowLimitNote"></div>
+
+            <div class="table-container">
+                <table>
+                    <thead>
+                        <tr><th>Variable Available for Analysis</th><th>Missing Count</th><th>Missing (%)</th></tr>
+                    </thead>
+                    <tbody id="missingBody"></tbody>
+                </table>
+            </div>
+            <p class="muted-note">Missing values are left missing in every statistic and indicator; they are never replaced with zero.</p>
+        </div>
+
+        <!-- STEP 3: TRACI 2.2 IMPACT INDICATORS -->
+        <div class="panel">
+            <div class="panel-header">
+                <div>
+                    <span class="step">STEP 3</span>
+                    <h2>TRACI 2.2 Potential Impact Evaluation</h2>
+                    <p id="resultSubtitle">Calculated environmental and human-health characterization metrics kept separate by impact category unit.</p>
+                </div>
+            </div>
+
+            <div class="scope-grid">
+                <div class="scope-card">
+                    <div class="label">Records Aggregated</div>
+                    <div class="val" id="scopeRecordsCount">—</div>
+                    <div class="sub" id="scopeEntitiesSub">Facilities / Units</div>
+                </div>
+                <div class="scope-card">
+                    <div class="label">Total Gross Load</div>
+                    <div class="val" id="scopeGrossLoad">—</div>
+                    <div class="sub">MWh (intensity denominator)</div>
+                </div>
+                <div class="scope-card">
+                    <div class="label">Pollutant Mass (Short Tons)</div>
+                    <div class="val" id="scopeTonsSummary" style="font-size: 14px;">—</div>
+                    <div class="sub">CO₂ / SO₂ / NOₓ reported</div>
+                </div>
+                <div class="scope-card">
+                    <div class="label">Pollutant Mass (kg)</div>
+                    <div class="val" id="scopeKgSummary" style="font-size: 14px;">—</div>
+                    <div class="sub">× 907.18474 kg / short ton</div>
+                </div>
+            </div>
+
+            <div class="metrics-grid" id="traciCardsGrid"></div>
+
+            <div class="charts-grid">
+                <div class="chart-box">
+                    <div class="chart-head">
+                        <div>
+                            <h3>Pollutant Mass Inventory (Metric Tonnes)</h3>
+                            <p>Aggregated air emissions converted from short tons (1 short ton = 0.90718474 metric tonnes).</p>
+                        </div>
+                        <button type="button" class="small-button" onclick="downloadChart('massInventoryChart', 'pollutant_mass_inventory')">Download PNG</button>
+                    </div>
+                    <div class="canvas-wrap">
+                        <canvas id="massInventoryChart"></canvas>
+                    </div>
+                </div>
+                <div class="chart-box">
+                    <div class="chart-head">
+                        <div>
+                            <h3>Multi-Pollutant Category Contributions (%)</h3>
+                            <p>Relative share of CO₂, SO₂, and NOₓ within each distinct TRACI 2.2 impact category.</p>
+                        </div>
+                        <button type="button" class="small-button" onclick="downloadChart('categoryShareChart', 'traci_category_contributions')">Download PNG</button>
+                    </div>
+                    <div class="canvas-wrap">
+                        <canvas id="categoryShareChart"></canvas>
+                    </div>
+                </div>
+            </div>
+
+            <h3 style="margin-top: 28px; color: #123524; font-size: 17px;" id="impactGroupTitle">Potential Impacts by Group</h3>
+            <p class="muted-note" id="impactGroupSubtitle"></p>
+            <div class="table-container">
+                <table>
+                    <thead><tr id="impactGroupHead"></tr></thead>
+                    <tbody id="impactGroupBody"></tbody>
+                </table>
+            </div>
+
+            <div class="caveat-note" id="traciDisclaimer">
+                <strong>Methodological Limitation:</strong> TRACI characterization results represent comparative <em>potential</em> environmental or human-health impacts calculated from reported air emissions; they do not measure actual local exposure, illness, or proven environmental damage.
             </div>
         </div>
-        <div class="meta-box" id="traciMetadata">
-            TRACI Metadata: Version and factor details will appear here when returned by the backend.
+
+        <!-- STEP 4: DESCRIPTIVE STATISTICS & DERIVED INDICATORS -->
+        <div class="panel">
+            <div class="panel-header">
+                <div>
+                    <span class="step">STEP 4</span>
+                    <h2>Descriptive Statistics &amp; Derived Performance Indicators</h2>
+                    <p>Distribution summary across selected records (division-by-zero and missing loads preserved as missing/undefined rather than coerced to zero).</p>
+                </div>
+            </div>
+
+            <div class="stats-grid" id="descriptiveStatsGrid"></div>
+
+            <div class="table-container" style="margin-top: 22px;">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Indicator / Variable</th>
+                            <th>Valid Count</th>
+                            <th>Missing Count</th>
+                            <th>Min</th>
+                            <th>Q1 (25%)</th>
+                            <th>Median</th>
+                            <th>Mean</th>
+                            <th>Q3 (75%)</th>
+                            <th>IQR</th>
+                            <th>Std Dev</th>
+                            <th>P10</th>
+                            <th>P90</th>
+                            <th>Max</th>
+                        </tr>
+                    </thead>
+                    <tbody id="allIndicatorsBody"></tbody>
+                </table>
+            </div>
+
+            <h3 style="margin-top: 28px; color: #123524; font-size: 17px;" id="groupedTitle">Grouped Statistics</h3>
+            <p class="muted-note" id="groupedSubtitle"></p>
+            <div class="table-container">
+                <table>
+                    <thead>
+                        <tr>
+                            <th id="groupedGroupHeader">Group</th>
+                            <th>Records</th>
+                            <th>Total</th>
+                            <th>Mean</th>
+                            <th>Median</th>
+                            <th>Min</th>
+                            <th>Max</th>
+                        </tr>
+                    </thead>
+                    <tbody id="groupedBody"></tbody>
+                </table>
+            </div>
         </div>
-        <div class="caveat-note">
-            <strong>Note:</strong> TRACI characterization results represent comparative <em>potential</em> environmental impacts from reported air emissions and do not measure actual local exposure, illness, or proven environmental damage.
+
+        <!-- STEP 5: RANKINGS -->
+        <div class="panel">
+            <div class="panel-header">
+                <div>
+                    <span class="step">STEP 5</span>
+                    <h2>Rankings: High- and Low-Emitting Facilities, Units, States and More</h2>
+                    <p>Ranks the records selected in Step 1. Intensities and heat rate are load-weighted and ignore records with no gross load rather than treating them as zero.</p>
+                </div>
+            </div>
+
+            <div class="group-controls" style="margin-top: 0;">
+                <div class="form-group">
+                    <label for="rankDimension">Rank by</label>
+                    <select id="rankDimension">
+                        <option value="facility" selected>Facility</option>
+                        <option value="unit">Generating Unit</option>
+                        <option value="state">State</option>
+                        <option value="fuel">Primary Fuel Type</option>
+                        <option value="unit_type">Unit Type</option>
+                        <option value="year">Reporting Year</option>
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label for="rankMetric">Metric</label>
+                    <select id="rankMetric">
+                        <option value="co2_mass_short_tons" selected>Total CO₂ mass (short tons)</option>
+                        <option value="so2_mass_short_tons">Total SO₂ mass (short tons)</option>
+                        <option value="nox_mass_short_tons">Total NOₓ mass (short tons)</option>
+                        <option value="gross_load_mwh">Total gross load (MWh)</option>
+                        <option value="heat_input_mmbtu">Total heat input (MMBtu)</option>
+                        <option value="co2_intensity">CO₂ intensity (short tons / MWh)</option>
+                        <option value="so2_intensity">SO₂ intensity (short tons / MWh)</option>
+                        <option value="nox_intensity">NOₓ intensity (short tons / MWh)</option>
+                        <option value="heat_rate">Heat rate (MMBtu / MWh)</option>
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label for="rankTopN">Show</label>
+                    <select id="rankTopN">
+                        <option value="5">Top / bottom 5</option>
+                        <option value="10" selected>Top / bottom 10</option>
+                        <option value="20">Top / bottom 20</option>
+                        <option value="50">Top / bottom 50</option>
+                    </select>
+                </div>
+                <button type="button" class="analyze-button" id="rankBtn" onclick="runRanking()">Update Ranking</button>
+                <button type="button" class="secondary-button" id="rankExportBtn" onclick="exportRankingCsv()" disabled>Export Ranking (CSV)</button>
+            </div>
+
+            <div class="status-banner" id="rankBanner" style="margin-top: 16px;"></div>
+            <p class="muted-note" id="rankSummary"></p>
+
+            <div class="charts-grid" style="margin-top: 14px;">
+                <div>
+                    <h3 style="color: #123524; font-size: 16px;">Highest</h3>
+                    <div class="table-container">
+                        <table>
+                            <thead><tr><th>Rank</th><th>Group</th><th id="rankValueHeadHigh">Value</th><th>Records</th><th class="rank-share-col">Share of Total</th></tr></thead>
+                            <tbody id="rankHighBody"></tbody>
+                        </table>
+                    </div>
+                </div>
+                <div>
+                    <h3 style="color: #123524; font-size: 16px;">Lowest</h3>
+                    <div class="table-container">
+                        <table>
+                            <thead><tr><th>Rank</th><th>Group</th><th id="rankValueHeadLow">Value</th><th>Records</th><th class="rank-share-col">Share of Total</th></tr></thead>
+                            <tbody id="rankLowBody"></tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
         </div>
+
+        <!-- STEP 6: COMPARATIVE ANALYSIS -->
+        <div class="panel">
+            <div class="panel-header">
+                <div>
+                    <span class="step">STEP 6</span>
+                    <h2>Comparative Analysis</h2>
+                    <p>Compare two facilities, units, states, fuels, unit types, reporting periods, or units with and without a pollution control, using the records selected in Step 1.</p>
+                </div>
+            </div>
+
+            <div class="group-controls" style="margin-top: 0;">
+                <div class="form-group">
+                    <label for="cmpDimension">Compare</label>
+                    <select id="cmpDimension" onchange="loadCompareGroups(false)">
+                        <option value="state" selected>States</option>
+                        <option value="fuel">Fuel types</option>
+                        <option value="unit_type">Unit types</option>
+                        <option value="year">Reporting periods (years)</option>
+                        <option value="facility">Facilities</option>
+                        <option value="unit">Generating units</option>
+                        <option value="so2_control">Units with vs. without an SO₂ control</option>
+                        <option value="nox_control">Units with vs. without a NOₓ control</option>
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label for="cmpGroupA">Group A (baseline)</label>
+                    <select id="cmpGroupA"></select>
+                </div>
+                <div class="form-group">
+                    <label for="cmpGroupB">Group B (compared with A)</label>
+                    <select id="cmpGroupB"></select>
+                </div>
+                <button type="button" class="analyze-button" id="cmpBtn" onclick="runComparison()">Compare Groups</button>
+                <button type="button" class="secondary-button" id="cmpExportBtn" onclick="exportComparisonCsv()" disabled>Export Comparison (CSV)</button>
+            </div>
+
+            <div class="status-banner" id="cmpBanner" style="margin-top: 16px;"></div>
+
+            <div id="cmpResults" style="display: none;">
+                <div class="scope-grid" style="margin-top: 20px;">
+                    <div class="scope-card"><div class="label">Group A</div><div class="val" id="cmpNameA" style="font-size: 16px;">—</div><div class="sub" id="cmpRecA">—</div></div>
+                    <div class="scope-card"><div class="label">Group B</div><div class="val" id="cmpNameB" style="font-size: 16px;">—</div><div class="sub" id="cmpRecB">—</div></div>
+                    <div class="scope-card" style="grid-column: span 2;"><div class="label">Plain-language reading — <span id="cmpVarLabel">—</span> (change the variable in Step 1)</div><div class="sub" id="cmpInterpretation" style="font-size: 14px; color: #263238; margin-top: 4px;">—</div></div>
+                </div>
+
+                <div class="chart-box" style="height: 360px; margin-bottom: 20px;">
+                    <div class="chart-head">
+                        <div>
+                            <h3 id="cmpChartTitle">Group A vs Group B</h3>
+                            <p>Mean and median of the selected variable, per record, for each group.</p>
+                        </div>
+                        <button type="button" class="small-button" onclick="downloadChart('compareChart', 'group_comparison')">Download PNG</button>
+                    </div>
+                    <div class="canvas-wrap" style="height: 265px;">
+                        <canvas id="compareChart"></canvas>
+                    </div>
+                </div>
+
+                <h3 style="color: #123524; font-size: 17px;">Summary statistics, differences and tests</h3>
+                <p class="muted-note">Difference = Group B − Group A, comparing per-record averages. Tests need at least 2 valid records in each group; bold p-values are below 0.05.</p>
+                <div class="table-container">
+                    <table>
+                        <thead>
+                            <tr>
+                                <th>Variable</th><th>Records A</th><th>Records B</th>
+                                <th>Mean A</th><th>Mean B</th><th>Mean Difference</th><th>% Difference</th>
+                                <th>Median A</th><th>Median B</th>
+                                <th>Welch t-test p</th><th>Mann-Whitney p</th><th>95% CI of Mean Difference</th>
+                            </tr>
+                        </thead>
+                        <tbody id="cmpVarBody"></tbody>
+                    </table>
+                </div>
+
+                <h3 style="margin-top: 26px; color: #123524; font-size: 17px;">TRACI potential impacts (totals for each group)</h3>
+                <p class="muted-note" id="cmpTraciNote"></p>
+                <div class="table-container">
+                    <table>
+                        <thead>
+                            <tr>
+                                <th>Impact Category</th><th>Unit</th><th>Total A</th><th>Total B</th><th>Difference (B − A)</th><th>% Difference</th>
+                                <th>Per MWh A</th><th>Per MWh B</th><th>% Diff per MWh</th>
+                            </tr>
+                        </thead>
+                        <tbody id="cmpTraciBody"></tbody>
+                    </table>
+                </div>
+                <p class="muted-note">Totals depend on how many records each group has; the per-MWh columns are the normalized comparison.</p>
+
+                <div class="caveat-note">
+                    <strong>How to read these results:</strong>
+                    <ul id="cmpAssumptions" style="margin: 8px 0 0 18px;"></ul>
+                </div>
+            </div>
+        </div>
+
+        <!-- STEP 7: REPRODUCIBLE TRACI FACTOR AUDIT TRAIL -->
+        <div class="panel">
+            <div class="panel-header">
+                <div>
+                    <span class="step">STEP 7</span>
+                    <h2>TRACI 2.2 Characterization Factor Audit Trail</h2>
+                    <p id="auditSubtitle">Exact TRACI version, substance, air medium, factor value, and unit conversion used in every calculation.</p>
+                </div>
+            </div>
+
+            <div class="table-container">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Impact Category</th>
+                            <th>Pollutant</th>
+                            <th>TRACI Substance</th>
+                            <th>Medium</th>
+                            <th>Version</th>
+                            <th>Mass (Short Tons)</th>
+                            <th>Mass (kg)</th>
+                            <th>Factor</th>
+                            <th>Factor Unit</th>
+                            <th>Potential Impact</th>
+                        </tr>
+                    </thead>
+                    <tbody id="auditTrailBody"></tbody>
+                </table>
+            </div>
+        </div>
+
     </div>
 </main>
 
 <footer>
     <div class="footer-content">
         <p><strong>EPA Data</strong><br>Data Management, Evaluation, and Visualization System</p>
-        <p>Environmental &amp; Power-Sector Data</p>
+        <p>Environmental &amp; Power-Sector Data • TRACI 2.2 Assessment</p>
     </div>
 </footer>
 
 <script>
-function formatMetric(val) {
-    if (val === null || val === undefined || val === "") return "—";
-    const num = Number(val);
-    if (Number.isNaN(num)) return "—";
-    return num.toLocaleString(undefined, { maximumFractionDigits: 2 });
+let lastAnalysisPayload = null;
+let lastQueryParams = {};
+let massChartInstance = null;
+let shareChartInstance = null;
+let cmpChartInstance = null;
+let lastRanking = null;
+let lastComparison = null;
+
+// Every control that is part of a reproducible analysis configuration, mapped to its URL parameter.
+const CONFIG_FIELDS = [
+    { id: "analysisFacilityId", param: "facility_id" },
+    { id: "analysisUnitId", param: "unit_id" },
+    { id: "analysisYearFrom", param: "year_from" },
+    { id: "analysisYearTo", param: "year_to" },
+    { id: "analysisState", param: "state" },
+    { id: "analysisFuel", param: "fuel" },
+    { id: "analysisUnitType", param: "unit_type" },
+    { id: "analysisControls", param: "controls" },
+    { id: "analysisProgram", param: "program_code" },
+    { id: "analysisMinOp", param: "min_op_time" },
+    { id: "analysisMinLoad", param: "min_gross_load" },
+    { id: "groupBy", param: "group_by" },
+    { id: "statsVariable", param: "variable" }
+];
+const FILTER_PARAMS = CONFIG_FIELDS.map(f => f.param).filter(p => p !== "group_by" && p !== "variable");
+
+function el(id) { return document.getElementById(id); }
+
+function escapeHtml(value) {
+    return String(value ?? "").replace(/[&<>"']/g, ch => (
+        { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch]
+    ));
 }
 
-function formatIntensity(val, unit) {
-    if (val === null || val === undefined || val === "" || !Number.isFinite(Number(val))) {
-        return `Intensity: — (${unit})`;
+function showBanner(type, message) {
+    const b = el("statusBanner");
+    b.className = `status-banner ${type}`;
+    b.textContent = message;
+}
+
+function hideBanner() {
+    const b = el("statusBanner");
+    b.className = "status-banner";
+    b.textContent = "";
+}
+
+function fmtNum(val, decimals = 2) {
+    if (val === null || val === undefined || val === "" || Number.isNaN(Number(val))) return "—";
+    return Number(val).toLocaleString(undefined, { maximumFractionDigits: decimals });
+}
+
+function variableLabel(key) {
+    const opt = Array.from(el("statsVariable").options).find(o => o.value === key);
+    return opt ? opt.textContent : key;
+}
+
+function setOptions(selectId, values) {
+    const select = el(selectId);
+    // keep the first "All ..." option, replace the rest
+    while (select.options.length > 1) select.remove(1);
+    values.forEach(v => select.add(new Option(String(v), String(v))));
+}
+
+async function loadFilterOptions() {
+    try {
+        const response = await fetch("/api/meta/options");
+        const result = await response.json();
+        if (!response.ok || result.status !== "success") throw new Error(result.message || "Options request failed.");
+        const d = result.data || {};
+        const yearsAsc = (d.years || []).slice().sort((a, b) => a - b);
+        setOptions("analysisYearFrom", yearsAsc);
+        setOptions("analysisYearTo", yearsAsc);
+        setOptions("analysisState", d.states || []);
+        setOptions("analysisFuel", d.fuels || []);
+        setOptions("analysisUnitType", d.unit_types || []);
+        return yearsAsc;
+    } catch (error) {
+        showBanner("error", `Could not load filter options from the database: ${error.message}`);
+        return [];
     }
-    return `Intensity: ${Number(val).toLocaleString(undefined, { maximumFractionDigits: 4 })} ${unit}`;
 }
 
 function syncAnalysisCharacteristics() {
-    const facId = document.getElementById("analysisFacilityId").value.trim();
-    const yr = document.getElementById("analysisYear").value;
-    document.getElementById("charAnalysisScope").textContent =
-        `Facility: ${facId || "Not set"} • Year: ${yr}`;
+    const v = id => el(id).value.trim();
+    const from = v("analysisYearFrom");
+    const to = v("analysisYearTo");
+    let yearLabel = "All Years";
+    if (from && to) yearLabel = from === to ? `Year: ${from}` : `Years: ${from}–${to}`;
+    else if (from) yearLabel = `Years: ${from} onward`;
+    else if (to) yearLabel = `Years: through ${to}`;
+
+    const parts = [
+        v("analysisFacilityId") ? `Facility: ${v("analysisFacilityId")}` : "All Facilities",
+        v("analysisUnitId") ? `Unit: ${v("analysisUnitId")}` : null,
+        v("analysisState") ? `State: ${v("analysisState")}` : null,
+        v("analysisFuel") ? `Fuel: ${v("analysisFuel")}` : null,
+        v("analysisUnitType") ? `Unit type: ${v("analysisUnitType")}` : null,
+        v("analysisControls") ? `Controls: ${v("analysisControls")}` : null,
+        v("analysisProgram") ? `Program: ${v("analysisProgram")}` : null,
+        v("analysisMinOp") ? `Op. time ≥ ${v("analysisMinOp")} h` : null,
+        v("analysisMinLoad") ? `Load ≥ ${v("analysisMinLoad")} MWh` : null,
+        yearLabel
+    ].filter(Boolean);
+
+    el("charAnalysisScope").textContent = parts.join(" • ");
+}
+
+function buildParams() {
+    const params = new URLSearchParams();
+    CONFIG_FIELDS.forEach(f => {
+        const value = el(f.id).value.trim();
+        if (value !== "") params.append(f.param, value);
+    });
+    return params;
+}
+
+function validateInputs() {
+    const facilityId = el("analysisFacilityId").value.trim();
+    if (facilityId && !/^\d+$/.test(facilityId)) return "Facility ID must be a whole number.";
+    const from = el("analysisYearFrom").value;
+    const to = el("analysisYearTo").value;
+    if (from && to && Number(from) > Number(to)) return "“Year — From” must not be later than “Year — To”.";
+    for (const id of ["analysisMinOp", "analysisMinLoad"]) {
+        const raw = el(id).value.trim();
+        if (raw !== "" && (Number.isNaN(Number(raw)) || Number(raw) < 0)) return "Minimum operating time and gross load must be non-negative numbers.";
+    }
+    return null;
+}
+
+function syncUrlParams(params) {
+    const url = new URL(window.location.href);
+    url.search = params.toString();
+    window.history.replaceState({}, "", url.toString());
+}
+
+function hydrateFromUrlParams() {
+    const params = new URLSearchParams(window.location.search);
+    // Older links (e.g. from Facility Details) use a single ?year= value.
+    if (params.has("year") && !params.has("year_from") && !params.has("year_to")) {
+        params.set("year_from", params.get("year"));
+        params.set("year_to", params.get("year"));
+    }
+    let found = false;
+    CONFIG_FIELDS.forEach(f => {
+        if (!params.has(f.param)) return;
+        const control = el(f.id);
+        const value = params.get(f.param);
+        // for selects, make sure the value exists even if it is not in the loaded options
+        if (control.tagName === "SELECT" && !Array.from(control.options).some(o => o.value === value)) {
+            control.add(new Option(value, value));
+        }
+        control.value = value;
+        if (FILTER_PARAMS.includes(f.param)) found = true;
+    });
+    syncAnalysisCharacteristics();
+    return found;
 }
 
 async function runAnalysis() {
-    const facilityId = document.getElementById("analysisFacilityId").value.trim();
-    const year = document.getElementById("analysisYear").value;
+    const btn = el("runAnalysisBtn");
+    const problem = validateInputs();
+    if (problem) { showBanner("error", problem); return; }
 
-    if (!facilityId) {
-        alert("Please enter a Facility ID.");
-        return;
-    }
+    const params = buildParams();
+    syncUrlParams(params);
+    hideBanner();
+    btn.disabled = true;
+    btn.textContent = "Computing TRACI & Statistics...";
 
     try {
-        const response = await fetch(`/api/analysis?facility_id=${encodeURIComponent(facilityId)}&year=${encodeURIComponent(year)}`);
+        const response = await fetch(`/api/analysis?${params.toString()}`);
         const result = await response.json();
 
         if (!response.ok || result.status !== "success") {
-            throw new Error(result.message || "Analysis failed.");
+            throw new Error(result.message || "Analysis request failed.");
         }
 
         const data = result.data || {};
-        document.getElementById("resultSubtitle").textContent =
-            `Facility ${facilityId} • Reporting Year ${year} • Conversion: 1 short ton = 907.18474 kg`;
+        lastAnalysisPayload = data;
+        lastQueryParams = Object.fromEntries(params.entries());
 
-        document.getElementById("gwpValue").textContent = formatMetric(data.gwp_total);
-        document.getElementById("apValue").textContent = formatMetric(data.ap_total);
-        document.getElementById("spValue").textContent = formatMetric(data.sp_total);
+        renderSelection(data);
+        renderTraciResults(data);
+        renderDescriptiveStats(data);
+        renderGroupedStats();
+        renderGroupedImpacts(data);
+        renderAuditTrail(data);
 
-        document.getElementById("gwpIntensity").textContent = formatIntensity(data.gwp_per_mwh, "kg CO₂ eq / MWh");
-        document.getElementById("apIntensity").textContent = formatIntensity(data.ap_per_mwh, "kg SO₂ eq / MWh");
-        document.getElementById("spIntensity").textContent = formatIntensity(data.sp_per_mwh, "kg eq / MWh");
-
-        const traciVersion = data.traci_version || "EPA TRACI 2.2";
-        const factorsText = data.factors_used
-            ? JSON.stringify(data.factors_used)
-            : "Matched air-emission characterization factors for CO₂, SO₂, and NOₓ";
-        document.getElementById("traciMetadata").textContent =
-            `TRACI Version: ${traciVersion} | Factors: ${factorsText}`;
-
-        document.getElementById("resultsPanel").style.display = "block";
+        el("resultsPanel").style.display = "block";
+        lastComparison = null;
+        el("cmpResults").style.display = "none";
+        el("cmpExportBtn").disabled = true;
+        hidePanelBanner("cmpBanner");
+        loadCompareGroups(true);
+        runRanking();
+        document.querySelectorAll(".export-btn").forEach(b => { b.disabled = false; });
+        showBanner("info", `TRACI ${data.traci_version || "2.2"} evaluation completed across ${fmtNum(data.records_aggregated, 0)} aggregated record(s).`);
     } catch (error) {
-        alert("Error executing analysis: " + error.message);
+        showBanner("error", `Error executing analysis: ${error.message}`);
+    } finally {
+        btn.disabled = false;
+        btn.textContent = "Run TRACI & Statistical Analysis";
     }
 }
 
-syncAnalysisCharacteristics();
+function onVariableChange() {
+    if (!lastAnalysisPayload) return;
+    renderSelectedVariableStats();
+    renderGroupedStats();
+    if (lastComparison) renderComparisonFocus();
+    syncUrlParams(buildParams());
+}
+
+function onGroupByChange() {
+    // grouped statistics are computed on the server for the chosen grouping
+    if (lastAnalysisPayload) runAnalysis();
+}
+
+function renderSelection(data) {
+    const sel = data.selection || {};
+    el("selRecords").textContent = fmtNum(sel.records, 0);
+    el("selFacilities").textContent = fmtNum(sel.facilities, 0);
+    el("selUnits").textContent = fmtNum(sel.units, 0);
+    el("selYears").textContent = fmtNum(sel.year_count, 0);
+    el("selYearsSub").textContent = sel.year_min !== null && sel.year_min !== undefined
+        ? (sel.year_min === sel.year_max ? `${sel.year_min}` : `${sel.year_min} – ${sel.year_max}`)
+        : "—";
+
+    const note = el("rowLimitNote");
+    if (data.row_limit_reached) {
+        note.className = "status-banner error";
+        note.textContent = "The selection reached the 100,000-row analysis limit, so results cover only part of the data. Add filters to narrow the selection.";
+    } else {
+        note.className = "status-banner";
+        note.textContent = "";
+    }
+
+    const missing = data.missing_value_summary || {};
+    const tbody = el("missingBody");
+    const vars = sel.variables_available || [];
+    if (vars.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="3">No analysis variables were returned.</td></tr>`;
+        return;
+    }
+    tbody.innerHTML = vars.map(v => {
+        const m = missing[v] || {};
+        return `<tr>
+            <td><strong>${escapeHtml(variableLabel(v))}</strong> <span class="badge">${escapeHtml(v)}</span></td>
+            <td>${fmtNum(m.missing_count, 0)}</td>
+            <td>${fmtNum(m.missing_percentage, 2)}%</td>
+        </tr>`;
+    }).join("");
+}
+
+function renderTraciResults(data) {
+    const scopeLabel = el("charAnalysisScope").textContent;
+    el("resultSubtitle").textContent =
+        `${scopeLabel} • TRACI ${data.traci_version || "2.2"} • 1 short ton = ${data.conversion_factor_kg_per_short_ton || 907.18474} kg`;
+
+    el("scopeRecordsCount").textContent = fmtNum(data.records_aggregated, 0);
+    const facCount = data.unique_facilities !== undefined ? `${fmtNum(data.unique_facilities, 0)} facilities` : "Filtered cohort";
+    const unitCount = data.unique_units !== undefined ? ` • ${fmtNum(data.unique_units, 0)} units` : "";
+    el("scopeEntitiesSub").textContent = `${facCount}${unitCount}`;
+
+    el("scopeGrossLoad").textContent =
+        data.total_gross_load_mwh > 0 ? `${fmtNum(data.total_gross_load_mwh, 1)} MWh` : "0 / Missing";
+
+    const tons = data.pollutant_masses_short_tons || {};
+    const kgs = data.pollutant_masses_kg || {};
+    el("scopeTonsSummary").textContent =
+        `CO₂: ${fmtNum(tons.CO2, 1)} | SO₂: ${fmtNum(tons.SO2, 1)} | NOₓ: ${fmtNum(tons.NOx, 1)}`;
+    el("scopeKgSummary").textContent =
+        `CO₂: ${fmtNum(kgs.CO2, 0)} | SO₂: ${fmtNum(kgs.SO2, 0)} | NOₓ: ${fmtNum(kgs.NOx, 0)}`;
+
+    // Category cards (supports both the full `categories` array and legacy flat fields)
+    let categories = Array.isArray(data.categories) ? data.categories : [];
+    if (categories.length === 0) {
+        categories = [
+            { category: "Global Warming", total_impact: data.gwp_total, output_unit: "kg CO2 eq",
+              impact_intensity_per_mwh: data.gwp_per_mwh, intensity_unit: "kg CO2 eq / MWh", contributions: [] },
+            { category: "Acidification", total_impact: data.ap_total, output_unit: "kg SO2 eq",
+              impact_intensity_per_mwh: data.ap_per_mwh, intensity_unit: "kg SO2 eq / MWh", contributions: [] },
+            { category: "Smog Formation", total_impact: data.sp_total, output_unit: "kg O3 eq",
+              impact_intensity_per_mwh: data.sp_per_mwh, intensity_unit: "kg O3 eq / MWh", contributions: [] }
+        ];
+    }
+
+    el("traciCardsGrid").innerHTML = categories.map(cat => {
+        const hasIntensity = cat.impact_intensity_per_mwh !== null && cat.impact_intensity_per_mwh !== undefined;
+        const intensityStr = hasIntensity
+            ? `Intensity: ${fmtNum(cat.impact_intensity_per_mwh, 4)} ${escapeHtml(cat.intensity_unit || (cat.output_unit + " / MWh"))}`
+            : "Intensity: Undefined (gross load ≤ 0 or missing)";
+        const contribs = (cat.contributions || [])
+            .map(c => `${escapeHtml(c.pollutant)}: ${fmtNum(c.impact_value, 1)} ${escapeHtml(cat.output_unit)}`)
+            .join(" • ");
+        return `
+            <div class="metric-card">
+                <div>
+                    <div class="metric-label">${escapeHtml(cat.category)}</div>
+                    <div class="metric-value">${fmtNum(cat.total_impact, 2)}</div>
+                    <div class="metric-unit">${escapeHtml(cat.output_unit)}</div>
+                </div>
+                <div class="metric-sub">
+                    <div>${intensityStr}</div>
+                    ${contribs ? `<div class="contrib-list">${contribs}</div>` : ""}
+                </div>
+            </div>`;
+    }).join("");
+
+    if (data.disclaimer) {
+        el("traciDisclaimer").innerHTML = `<strong>Methodological Limitation:</strong> ${escapeHtml(data.disclaimer)}`;
+    }
+
+    renderInventoryChart(kgs);
+    renderCategoryShareChart(categories);
+}
+
+function renderInventoryChart(kgs) {
+    const ctx = el("massInventoryChart").getContext("2d");
+    if (massChartInstance) massChartInstance.destroy();
+
+    massChartInstance = new Chart(ctx, {
+        type: "bar",
+        data: {
+            labels: ["CO₂ (Carbon Dioxide)", "SO₂ (Sulfur Dioxide)", "NOₓ (Nitrogen Oxides)"],
+            datasets: [{
+                label: "Mass (Metric Tonnes)",
+                data: [Number(kgs.CO2 || 0) / 1000.0, Number(kgs.SO2 || 0) / 1000.0, Number(kgs.NOx || 0) / 1000.0],
+                backgroundColor: ["#123524", "#2e8b57", "#6ba368"],
+                borderRadius: 6
+            }]
+        },
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: { legend: { display: false } },
+            scales: {
+                y: { type: "logarithmic", title: { display: true, text: "Metric Tonnes (Log Scale)" } }
+            }
+        }
+    });
+}
+
+function renderCategoryShareChart(categories) {
+    const ctx = el("categoryShareChart").getContext("2d");
+    if (shareChartInstance) shareChartInstance.destroy();
+
+    const labels = categories.map(c => c.category);
+    const palette = { CO2: "#123524", SO2: "#2e8b57", NOx: "#8ab87a" };
+    const datasets = ["CO2", "SO2", "NOx"].map(pol => ({
+        label: pol,
+        backgroundColor: palette[pol],
+        data: categories.map(cat => {
+            const total = Number(cat.total_impact || 0);
+            if (total <= 0) return 0;
+            const match = (cat.contributions || []).find(c => c.pollutant === pol);
+            return match ? Number(((Number(match.impact_value || 0) / total) * 100).toFixed(2)) : 0;
+        })
+    }));
+
+    shareChartInstance = new Chart(ctx, {
+        type: "bar",
+        data: { labels, datasets },
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            scales: {
+                x: { stacked: true },
+                y: { stacked: true, max: 100, title: { display: true, text: "Category Share (%)" } }
+            }
+        }
+    });
+}
+
+function downloadChart(canvasId, baseName) {
+    const canvas = el(canvasId);
+    if (!canvas || !lastAnalysisPayload) return;
+    // draw on a white background so the PNG is readable outside the page
+    const out = document.createElement("canvas");
+    out.width = canvas.width;
+    out.height = canvas.height;
+    const octx = out.getContext("2d");
+    octx.fillStyle = "#ffffff";
+    octx.fillRect(0, 0, out.width, out.height);
+    octx.drawImage(canvas, 0, 0);
+    const link = document.createElement("a");
+    link.href = out.toDataURL("image/png");
+    link.download = `${baseName}_${new Date().toISOString().slice(0, 10)}.png`;
+    link.click();
+}
+
+function renderDescriptiveStats(data) {
+    const statsMap = data.descriptive_stats || {};
+    const tbody = el("allIndicatorsBody");
+    const keys = Object.keys(statsMap);
+
+    if (keys.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="13">Descriptive statistics summary not returned by endpoint.</td></tr>`;
+    } else {
+        tbody.innerHTML = keys.map(key => {
+            const s = statsMap[key] || {};
+            return `<tr>
+                <td><strong>${escapeHtml(variableLabel(key))}</strong></td>
+                <td>${fmtNum(s.count, 0)}</td>
+                <td>${fmtNum(s.missing_count, 0)}</td>
+                <td>${fmtNum(s.min, 3)}</td>
+                <td>${fmtNum(s.q1, 3)}</td>
+                <td>${fmtNum(s.median, 3)}</td>
+                <td>${fmtNum(s.mean, 3)}</td>
+                <td>${fmtNum(s.q3, 3)}</td>
+                <td>${fmtNum(s.iqr, 3)}</td>
+                <td>${fmtNum(s.std, 3)}</td>
+                <td>${fmtNum(s.p10, 3)}</td>
+                <td>${fmtNum(s.p90, 3)}</td>
+                <td>${fmtNum(s.max, 3)}</td>
+            </tr>`;
+        }).join("");
+    }
+
+    renderSelectedVariableStats();
+}
+
+function renderSelectedVariableStats() {
+    const grid = el("descriptiveStatsGrid");
+    const statsMap = (lastAnalysisPayload && lastAnalysisPayload.descriptive_stats) || {};
+    const s = statsMap[el("statsVariable").value];
+
+    if (!s) {
+        grid.innerHTML = `<div class="stat-pill" style="grid-column: 1 / -1;"><span>Status</span><strong>Select a variable with available records</strong></div>`;
+        return;
+    }
+
+    const items = [
+        ["Valid / Missing", `${fmtNum(s.count, 0)} / ${fmtNum(s.missing_count, 0)}`],
+        ["Mean", fmtNum(s.mean, 3)],
+        ["Median (Q2)", fmtNum(s.median, 3)],
+        ["Std Dev", fmtNum(s.std, 3)],
+        ["IQR (Q3 − Q1)", fmtNum(s.iqr, 3)],
+        ["Min", fmtNum(s.min, 3)],
+        ["Q1 (25th)", fmtNum(s.q1, 3)],
+        ["Q3 (75th)", fmtNum(s.q3, 3)],
+        ["P10 / P90", `${fmtNum(s.p10, 2)} / ${fmtNum(s.p90, 2)}`],
+        ["Max", fmtNum(s.max, 3)]
+    ];
+    grid.innerHTML = items.map(([label, val]) =>
+        `<div class="stat-pill"><span>${label}</span><strong>${val}</strong></div>`).join("");
+}
+
+function renderGroupedStats() {
+    const data = lastAnalysisPayload || {};
+    const variable = el("statsVariable").value;
+    const groupSelect = el("groupBy");
+    const groupLabel = groupSelect.options[groupSelect.selectedIndex].textContent;
+    const rows = (data.grouped_stats || {})[variable] || [];
+
+    el("groupedTitle").textContent = `${variableLabel(variable)} by ${groupLabel}`;
+    el("groupedGroupHeader").textContent = groupLabel;
+    el("groupedSubtitle").textContent = rows.length
+        ? `Top ${rows.length} group(s) ranked by total. Records with a missing value for this variable are excluded from its group.`
+        : "";
+
+    el("groupedBody").innerHTML = rows.length
+        ? rows.map(r => `<tr>
+            <td><strong>${escapeHtml(r.group)}</strong></td>
+            <td>${fmtNum(r.count, 0)}</td>
+            <td>${fmtNum(r.total, 2)}</td>
+            <td>${fmtNum(r.mean, 3)}</td>
+            <td>${fmtNum(r.median, 3)}</td>
+            <td>${fmtNum(r.min, 3)}</td>
+            <td>${fmtNum(r.max, 3)}</td>
+        </tr>`).join("")
+        : `<tr><td colspan="7">No grouped values available for this variable.</td></tr>`;
+}
+
+function renderAuditTrail(data) {
+    const tbody = el("auditTrailBody");
+    const trail = Array.isArray(data.factors_used) ? data.factors_used : [];
+    el("auditSubtitle").textContent =
+        `TRACI ${data.traci_version || "2.2"} air-emission factors (source: ${data.factor_source || "unknown"}) with the exact conversion and factor used in every calculation.`;
+
+    if (trail.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="10">No TRACI factor audit rows returned.</td></tr>`;
+        return;
+    }
+
+    tbody.innerHTML = trail.map(row => `
+        <tr>
+            <td><strong>${escapeHtml(row.category)}</strong></td>
+            <td><span class="badge">${escapeHtml(row.pollutant)}</span></td>
+            <td>${escapeHtml(row.substance)}</td>
+            <td>${escapeHtml(row.medium)}</td>
+            <td>TRACI ${escapeHtml(row.traci_version)}</td>
+            <td>${fmtNum(row.mass_short_tons, 2)}</td>
+            <td>${fmtNum(row.mass_kg, 2)}</td>
+            <td>${escapeHtml(row.factor)}</td>
+            <td>${escapeHtml(row.factor_unit)}</td>
+            <td><strong>${fmtNum(row.impact_value, 2)} ${escapeHtml(row.output_unit)}</strong></td>
+        </tr>`).join("");
+}
+
+function triggerDownload(blob, filename) {
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = filename;
+    link.click();
+    URL.revokeObjectURL(url);
+}
+
+function metadataLines(p) {
+    return [
+        `# Analysis Date (UTC): ${p.analysis_date_utc || new Date().toISOString()}`,
+        `# Dataset Identifier: ${JSON.stringify(p.dataset_identifier || [])}`,
+        `# Filters: ${JSON.stringify(lastQueryParams)}`,
+        `# Selected Variable: ${el("statsVariable").value}`,
+        `# TRACI Version: ${p.traci_version || "2.2"} (factor source: ${p.factor_source || "unknown"})`,
+        `# Conversion Factor: ${p.conversion_factor_kg_per_short_ton || 907.18474} kg / short ton`,
+        `# Impact Intensity: category impact / total gross load (MWh); undefined when gross load <= 0`,
+        `# Records Aggregated: ${p.records_aggregated || 0}`,
+        `# Software / Pipeline Version: ${p.pipeline_version || "unknown"}`,
+        `# Disclaimer: ${p.disclaimer || "Potential impacts only"}`
+    ];
+}
+
+function exportAnalysisCsv() {
+    if (!lastAnalysisPayload) return;
+    const trail = lastAnalysisPayload.factors_used || [];
+    const cols = ["category", "pollutant", "substance", "medium", "traci_version", "mass_short_tons", "mass_kg", "factor", "factor_unit", "impact_value", "output_unit"];
+    const rows = [
+        ...metadataLines(lastAnalysisPayload),
+        cols.join(","),
+        ...trail.map(r => cols.map(c => `"${String(r[c] ?? "").replace(/"/g, '""')}"`).join(","))
+    ];
+    triggerDownload(new Blob([rows.join("\n")], { type: "text/csv;charset=utf-8;" }),
+        `traci_impact_analysis_${new Date().toISOString().slice(0, 10)}.csv`);
+}
+
+function exportAnalysisJson() {
+    if (!lastAnalysisPayload) return;
+    const exportObj = {
+        exported_at: new Date().toISOString(),
+        analysis_date_utc: lastAnalysisPayload.analysis_date_utc,
+        dataset_identifier: lastAnalysisPayload.dataset_identifier,
+        pipeline_version: lastAnalysisPayload.pipeline_version,
+        traci_version: lastAnalysisPayload.traci_version,
+        filters: lastQueryParams,
+        selected_variable: el("statsVariable").value,
+        group_by: lastAnalysisPayload.group_by,
+        results: lastAnalysisPayload
+    };
+    triggerDownload(new Blob([JSON.stringify(exportObj, null, 2)], { type: "application/json" }),
+        `traci_impact_report_${new Date().toISOString().slice(0, 10)}.json`);
+}
+
+// Server-side exports carry the full reproducibility metadata block (see /api/export).
+async function downloadFromServer(exportType) {
+    if (!lastAnalysisPayload) return;
+    const params = new URLSearchParams(lastQueryParams);
+    params.set("export_type", exportType);
+    params.set("format", "csv");
+    params.set("variable", el("statsVariable").value);
+    try {
+        const response = await fetch(`/api/export?${params.toString()}`);
+        if (!response.ok) {
+            let message = "Export failed.";
+            try { message = (await response.json()).message || message; } catch (e) { /* non-JSON error */ }
+            throw new Error(message);
+        }
+        triggerDownload(await response.blob(), `epa_${exportType}_${new Date().toISOString().slice(0, 10)}.csv`);
+    } catch (error) {
+        showBanner("error", `Export error: ${error.message}`);
+    }
+}
+
+
+// ---------------------------------------------------------------------------
+// TRACI impacts by group (Section 4.6)
+// ---------------------------------------------------------------------------
+function renderGroupedImpacts(data) {
+    const gi = data.grouped_impacts || {};
+    const cats = gi.categories || [];
+    const rows = gi.rows || [];
+    const groupSelect = el("groupBy");
+    const groupLabel = groupSelect.options[groupSelect.selectedIndex].textContent;
+
+    el("impactGroupTitle").textContent = `Potential Impacts by ${groupLabel}`;
+    el("impactGroupSubtitle").textContent = rows.length
+        ? `Top ${rows.length} of ${fmtNum(gi.groups_total, 0)} group(s), ranked by ${gi.sorted_by || "first category"}. Each category keeps its own unit; the second line of each cell is the impact per MWh of gross load (undefined when gross load is zero or missing).`
+        : "";
+
+    el("impactGroupHead").innerHTML =
+        `<th>${escapeHtml(groupLabel)}</th><th>Records</th><th>Gross Load (MWh)</th>` +
+        cats.map(c => `<th>${escapeHtml(c.category)}<br><span style="font-weight: normal;">${escapeHtml(c.output_unit)}</span></th>`).join("");
+
+    el("impactGroupBody").innerHTML = rows.length
+        ? rows.map(r => `<tr>
+            <td><strong>${escapeHtml(r.group)}</strong></td>
+            <td>${fmtNum(r.records, 0)}</td>
+            <td>${fmtNum(r.gross_load_mwh, 1)}</td>
+            ${cats.map(c => {
+                const imp = (r.impacts || {})[c.category] || {};
+                const inten = imp.impact_intensity_per_mwh;
+                return `<td>${fmtNum(imp.total_impact, 1)}<br><span class="muted-note" style="margin: 0;">${inten === null || inten === undefined ? "per MWh: undefined" : fmtNum(inten, 4) + " / MWh"}</span></td>`;
+            }).join("")}
+        </tr>`).join("")
+        : `<tr><td colspan="${3 + cats.length}">No groups available.</td></tr>`;
+}
+
+// ---------------------------------------------------------------------------
+// Shared helpers for rankings and comparisons
+// ---------------------------------------------------------------------------
+function showPanelBanner(id, type, message) {
+    const b = el(id);
+    b.className = `status-banner ${type}`;
+    b.textContent = message;
+}
+
+function hidePanelBanner(id) {
+    const b = el(id);
+    b.className = "status-banner";
+    b.textContent = "";
+}
+
+// Rankings and comparisons use exactly the filters of the last analysis run.
+function currentFilterParams() {
+    const params = new URLSearchParams();
+    Object.entries(lastQueryParams).forEach(([k, v]) => {
+        if (FILTER_PARAMS.includes(k)) params.append(k, v);
+    });
+    return params;
+}
+
+function fmtP(p) {
+    if (p === null || p === undefined) return "—";
+    const text = p < 0.001 ? "< 0.001" : p.toFixed(3);
+    return p < 0.05 ? `<strong>${text}</strong>` : text;
+}
+
+function csvCell(value) {
+    return `"${String(value ?? "").replace(/"/g, '""')}"`;
+}
+
+function selectedText(selectId) {
+    const sel = el(selectId);
+    return sel.options[sel.selectedIndex] ? sel.options[sel.selectedIndex].textContent : "";
+}
+
+function reproMetaLines(p) {
+    return [
+        `# Analysis Date (UTC): ${p.analysis_date_utc || new Date().toISOString()}`,
+        `# Dataset Identifier: ${JSON.stringify(p.dataset_identifier || [])}`,
+        `# Filters: ${JSON.stringify(p.filters_applied || lastQueryParams)}`,
+        `# Software / Pipeline Version: ${p.pipeline_version || "unknown"}`,
+        `# Row Limit Reached: ${p.row_limit_reached ? "yes (results cover part of the data)" : "no"}`
+    ];
+}
+
+// ---------------------------------------------------------------------------
+// Rankings
+// ---------------------------------------------------------------------------
+async function runRanking() {
+    if (!lastAnalysisPayload) return;
+    const params = currentFilterParams();
+    params.set("dimension", el("rankDimension").value);
+    params.set("metric", el("rankMetric").value);
+    params.set("top_n", el("rankTopN").value);
+
+    hidePanelBanner("rankBanner");
+    el("rankBtn").disabled = true;
+    try {
+        const response = await fetch(`/api/analysis/rank?${params.toString()}`);
+        const result = await response.json();
+        if (!response.ok || result.status !== "success") throw new Error(result.message || "Ranking request failed.");
+        lastRanking = result.data;
+        renderRanking();
+        el("rankExportBtn").disabled = false;
+    } catch (error) {
+        lastRanking = null;
+        el("rankExportBtn").disabled = true;
+        el("rankHighBody").innerHTML = "";
+        el("rankLowBody").innerHTML = "";
+        el("rankSummary").textContent = "";
+        showPanelBanner("rankBanner", "error", `Ranking error: ${error.message}`);
+    } finally {
+        el("rankBtn").disabled = false;
+    }
+}
+
+function renderRanking() {
+    const r = lastRanking;
+    if (!r) return;
+    const isSum = r.kind === "sum";
+    document.querySelectorAll(".rank-share-col").forEach(c => { c.style.display = isSum ? "" : "none"; });
+    el("rankValueHeadHigh").textContent = r.metric_label;
+    el("rankValueHeadLow").textContent = r.metric_label;
+    el("rankSummary").textContent =
+        `${fmtNum(r.groups_ranked, 0)} group(s) ranked by ${r.metric_label}. ${r.note || ""}` +
+        (r.groups_ranked === 0 ? " No group has a valid value for this metric." : "");
+
+    const rowHtml = row => `<tr>
+        <td>${fmtNum(row.rank, 0)}</td>
+        <td><strong>${escapeHtml(row.group)}</strong></td>
+        <td>${fmtNum(row.value, 4)}</td>
+        <td>${fmtNum(row.records, 0)}</td>
+        ${isSum ? `<td>${fmtNum(row.share_of_total_pct, 2)}%</td>` : ""}
+    </tr>`;
+    const empty = `<tr><td colspan="${isSum ? 5 : 4}">No ranked groups.</td></tr>`;
+    el("rankHighBody").innerHTML = r.highest.length ? r.highest.map(rowHtml).join("") : empty;
+    el("rankLowBody").innerHTML = r.lowest.length ? r.lowest.map(rowHtml).join("") : empty;
+}
+
+function exportRankingCsv() {
+    if (!lastRanking) return;
+    const r = lastRanking;
+    const cols = ["list", "rank", "group", "value", "records", "share_of_total_pct"];
+    const toRow = (list, row) => [list, row.rank, row.group, row.value, row.records, row.share_of_total_pct ?? ""].map(csvCell).join(",");
+    const lines = [
+        ...reproMetaLines(r),
+        `# Ranked By: ${r.dimension}`,
+        `# Metric: ${r.metric_label}`,
+        `# Method: ${r.note || ""}`,
+        `# Groups Ranked: ${r.groups_ranked}`,
+        cols.join(","),
+        ...r.highest.map(row => toRow("highest", row)),
+        ...r.lowest.map(row => toRow("lowest", row))
+    ];
+    triggerDownload(new Blob([lines.join("\n")], { type: "text/csv;charset=utf-8;" }),
+        `epa_ranking_${r.dimension}_${r.metric}_${new Date().toISOString().slice(0, 10)}.csv`);
+}
+
+// ---------------------------------------------------------------------------
+// Comparisons
+// ---------------------------------------------------------------------------
+async function loadCompareGroups(keepSelection) {
+    if (!lastAnalysisPayload) return;
+    const selA = el("cmpGroupA");
+    const selB = el("cmpGroupB");
+    const prevA = keepSelection ? selA.value : "";
+    const prevB = keepSelection ? selB.value : "";
+
+    const params = currentFilterParams();
+    params.set("dimension", el("cmpDimension").value);
+    hidePanelBanner("cmpBanner");
+    try {
+        const response = await fetch(`/api/analysis/groups?${params.toString()}`);
+        const result = await response.json();
+        if (!response.ok || result.status !== "success") throw new Error(result.message || "Could not load groups.");
+        const groups = result.data || [];
+        const optionsHtml = groups.map(g =>
+            `<option value="${escapeHtml(g.group)}">${escapeHtml(g.group)} (${fmtNum(g.records, 0)} records)</option>`).join("");
+        selA.innerHTML = optionsHtml;
+        selB.innerHTML = optionsHtml;
+        const names = groups.map(g => g.group);
+
+        if (names.length < 2) {
+            showPanelBanner("cmpBanner", "info", "Fewer than two groups are available for this comparison under the current filters. Widen the filters or choose a different comparison.");
+            el("cmpBtn").disabled = true;
+            return;
+        }
+        el("cmpBtn").disabled = false;
+        selA.value = names.includes(prevA) ? prevA : names[0];
+        selB.value = names.includes(prevB) && prevB !== selA.value ? prevB : names.find(n => n !== selA.value);
+        if (groups.length >= 1000) {
+            showPanelBanner("cmpBanner", "info", "Showing the 1,000 largest groups. Narrow the filters to compare others.");
+        }
+    } catch (error) {
+        el("cmpBtn").disabled = true;
+        showPanelBanner("cmpBanner", "error", `Could not load comparison groups: ${error.message}`);
+    }
+}
+
+async function runComparison() {
+    if (!lastAnalysisPayload) return;
+    const a = el("cmpGroupA").value;
+    const b = el("cmpGroupB").value;
+    if (!a || !b) { showPanelBanner("cmpBanner", "error", "Choose two groups to compare."); return; }
+    if (a === b) { showPanelBanner("cmpBanner", "error", "Group A and Group B must be different."); return; }
+
+    const params = currentFilterParams();
+    params.set("dimension", el("cmpDimension").value);
+    params.set("group_a", a);
+    params.set("group_b", b);
+
+    hidePanelBanner("cmpBanner");
+    el("cmpBtn").disabled = true;
+    el("cmpBtn").textContent = "Comparing...";
+    try {
+        const response = await fetch(`/api/analysis/compare?${params.toString()}`);
+        const result = await response.json();
+        if (!response.ok || result.status !== "success") throw new Error(result.message || "Comparison request failed.");
+        lastComparison = result.data;
+        renderComparison();
+        el("cmpExportBtn").disabled = false;
+    } catch (error) {
+        showPanelBanner("cmpBanner", "error", `Comparison error: ${error.message}`);
+    } finally {
+        el("cmpBtn").disabled = false;
+        el("cmpBtn").textContent = "Compare Groups";
+    }
+}
+
+function renderComparison() {
+    const c = lastComparison;
+    if (!c) return;
+    el("cmpResults").style.display = "block";
+    el("cmpNameA").textContent = c.group_a;
+    el("cmpNameB").textContent = c.group_b;
+    el("cmpRecA").textContent = `${fmtNum(c.records_a, 0)} records`;
+    el("cmpRecB").textContent = `${fmtNum(c.records_b, 0)} records`;
+
+    const ci = v => (v && v.ci95_diff_low !== undefined)
+        ? `${fmtNum(v.ci95_diff_low, 3)} to ${fmtNum(v.ci95_diff_high, 3)}` : "—";
+    const pct = v => (v === null || v === undefined) ? "—" : `${fmtNum(v, 2)}%`;
+
+    el("cmpVarBody").innerHTML = Object.entries(c.variables).map(([key, v]) => `<tr>
+        <td><strong>${escapeHtml(variableLabel(key))}</strong></td>
+        <td>${fmtNum(v.group_a.n, 0)}</td>
+        <td>${fmtNum(v.group_b.n, 0)}</td>
+        <td>${fmtNum(v.group_a.mean, 3)}</td>
+        <td>${fmtNum(v.group_b.mean, 3)}</td>
+        <td>${fmtNum(v.mean_abs_diff, 3)}</td>
+        <td>${pct(v.mean_pct_diff)}</td>
+        <td>${fmtNum(v.group_a.median, 3)}</td>
+        <td>${fmtNum(v.group_b.median, 3)}</td>
+        <td>${fmtP(v.welch_t_test ? v.welch_t_test.p_value : null)}</td>
+        <td>${fmtP(v.mann_whitney_u ? v.mann_whitney_u.p_value : null)}</td>
+        <td>${ci(v.welch_t_test)}</td>
+    </tr>`).join("");
+
+    el("cmpTraciNote").textContent =
+        `TRACI ${c.traci_version} air-emission factors (source: ${c.factor_source}). Each category keeps its own unit.`;
+    el("cmpTraciBody").innerHTML = (c.traci || []).map(t => `<tr>
+        <td><strong>${escapeHtml(t.category)}</strong></td>
+        <td>${escapeHtml(t.output_unit)}</td>
+        <td>${fmtNum(t.group_a_total, 1)}</td>
+        <td>${fmtNum(t.group_b_total, 1)}</td>
+        <td>${fmtNum(t.abs_diff, 1)}</td>
+        <td>${pct(t.pct_diff)}</td>
+        <td>${fmtNum(t.group_a_intensity, 4)}</td>
+        <td>${fmtNum(t.group_b_intensity, 4)}</td>
+        <td>${pct(t.intensity_pct_diff)}</td>
+    </tr>`).join("") || `<tr><td colspan="9">No TRACI categories available.</td></tr>`;
+
+    const notes = (c.assumptions || []).slice();
+    if (!c.tests_available) notes.unshift("Statistical tests are unavailable because SciPy is not installed on the server (pip install scipy).");
+    el("cmpAssumptions").innerHTML = notes.map(n => `<li>${escapeHtml(n)}</li>`).join("");
+
+    renderComparisonFocus();
+}
+
+// Parts of the comparison that follow the variable chosen in Step 1.
+function renderComparisonFocus() {
+    const c = lastComparison;
+    if (!c) return;
+    const variable = el("statsVariable").value;
+    const v = c.variables[variable];
+    el("cmpVarLabel").textContent = variableLabel(variable);
+    el("cmpInterpretation").textContent = v ? v.interpretation : "This variable is not available for the comparison.";
+    el("cmpChartTitle").textContent = `${variableLabel(variable)}: ${c.group_a} vs ${c.group_b}`;
+
+    const ctx = el("compareChart").getContext("2d");
+    if (cmpChartInstance) cmpChartInstance.destroy();
+    if (!v) return;
+    const num = x => (x === null || x === undefined) ? null : Number(x);
+    cmpChartInstance = new Chart(ctx, {
+        type: "bar",
+        data: {
+            labels: ["Mean per record", "Median per record"],
+            datasets: [
+                { label: `A: ${c.group_a}`, backgroundColor: "#123524", borderRadius: 6, data: [num(v.group_a.mean), num(v.group_a.median)] },
+                { label: `B: ${c.group_b}`, backgroundColor: "#6ba368", borderRadius: 6, data: [num(v.group_b.mean), num(v.group_b.median)] }
+            ]
+        },
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            scales: { y: { beginAtZero: true, title: { display: true, text: variableLabel(variable) } } }
+        }
+    });
+}
+
+function exportComparisonCsv() {
+    if (!lastComparison) return;
+    const c = lastComparison;
+    const varCols = ["variable", "records_a", "records_b", "mean_a", "mean_b", "mean_diff_b_minus_a", "mean_pct_diff",
+        "median_a", "median_b", "welch_p_value", "mann_whitney_p_value", "ci95_diff_low", "ci95_diff_high", "interpretation"];
+    const varRows = Object.entries(c.variables).map(([key, v]) => [
+        key, v.group_a.n, v.group_b.n, v.group_a.mean, v.group_b.mean, v.mean_abs_diff, v.mean_pct_diff,
+        v.group_a.median, v.group_b.median,
+        v.welch_t_test ? v.welch_t_test.p_value : "", v.mann_whitney_u ? v.mann_whitney_u.p_value : "",
+        v.welch_t_test ? v.welch_t_test.ci95_diff_low : "", v.welch_t_test ? v.welch_t_test.ci95_diff_high : "",
+        v.interpretation
+    ].map(csvCell).join(","));
+
+    const traciCols = ["traci_category", "output_unit", "total_a", "total_b", "diff_b_minus_a", "pct_diff",
+        "per_mwh_a", "per_mwh_b", "per_mwh_pct_diff"];
+    const traciRows = (c.traci || []).map(t => [t.category, t.output_unit, t.group_a_total, t.group_b_total, t.abs_diff,
+        t.pct_diff, t.group_a_intensity, t.group_b_intensity, t.intensity_pct_diff].map(csvCell).join(","));
+
+    const lines = [
+        ...reproMetaLines(c),
+        `# Compared: ${c.dimension}`,
+        `# Group A (baseline): ${c.group_a} (${c.records_a} records)`,
+        `# Group B: ${c.group_b} (${c.records_b} records)`,
+        `# TRACI Version: ${c.traci_version} (factor source: ${c.factor_source})`,
+        `# Difference definition: Group B minus Group A; percent difference relative to the Group A mean`,
+        `# Tests: Welch two-sample t-test and Mann-Whitney U (two-sided); statistical tests available: ${c.tests_available ? "yes" : "no"}`,
+        ...(c.assumptions || []).map(a => `# Note: ${a}`),
+        varCols.join(","),
+        ...varRows,
+        "",
+        traciCols.join(","),
+        ...traciRows
+    ];
+    triggerDownload(new Blob([lines.join("\n")], { type: "text/csv;charset=utf-8;" }),
+        `epa_comparison_${c.dimension}_${new Date().toISOString().slice(0, 10)}.csv`);
+}
+
+function resetAnalysisFilters() {
+    hideBanner();
+    CONFIG_FIELDS.forEach(f => {
+        const control = el(f.id);
+        if (f.id === "groupBy") control.value = "state";
+        else if (f.id === "statsVariable") control.value = "co2_mass_short_tons";
+        else control.value = "";
+    });
+    el("resultsPanel").style.display = "none";
+    document.querySelectorAll(".export-btn").forEach(b => { b.disabled = true; });
+    lastAnalysisPayload = null;
+    lastQueryParams = {};
+    lastRanking = null;
+    lastComparison = null;
+    syncUrlParams(new URLSearchParams());
+    syncAnalysisCharacteristics();
+}
+
+(async function init() {
+    const years = await loadFilterOptions();
+    const hasUrlFilters = hydrateFromUrlParams();
+    if (hasUrlFilters) {
+        runAnalysis();                      // a shared link reproduces its analysis
+    } else if (years.length) {
+        // default to the most recent reporting year available in the database
+        el("analysisYearFrom").value = String(years[years.length - 1]);
+        el("analysisYearTo").value = String(years[years.length - 1]);
+        syncAnalysisCharacteristics();
+    }
+})();
 </script>
 
 </body>

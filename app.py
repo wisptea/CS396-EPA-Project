@@ -3,7 +3,7 @@ import io
 import json
 import math
 import os
-from datetime import datetime
+from datetime import datetime, timezone
 from urllib.parse import urlparse
 
 import mysql.connector
@@ -14,11 +14,21 @@ from flask import Flask, Response, jsonify, render_template, request
 from werkzeug.exceptions import HTTPException
 
 from analytics import (
+    GROUP_DIMENSIONS,
+    RANK_METRICS,
+    add_group_labels,
     calculate_derived_indicators,
+    compare_groups,
+    compute_rankings,
+    compute_traci_by_group,
+    list_groups,
+    compute_all_descriptive_stats,
+    compute_all_grouped_stats,
     compute_descriptive_stats,
     compute_grouped_stats,
     compute_traci_impacts,
     get_missing_value_summary,
+    summarize_selection,
 )
 
 from prediction import (
@@ -28,7 +38,6 @@ from prediction import (
 )
 
 from NatLangSearch import build_where_clause, get_sorting_sql, parse_natural_language_query
-from prediction import run_co2_prediction_pipeline, run_sensitivity_and_scenarios
 
 load_dotenv()
 
@@ -82,8 +91,8 @@ def ensure_tables_exist():
             )
         """)
         cursor.close()
-    except Exception:
-        pass
+    except Exception as exc:  # DB may be offline at import time; surface it instead of hiding it
+        app.logger.warning("ensure_tables_exist could not run: %s", exc)
     finally:
         if conn and conn.is_connected():
             conn.close()
@@ -761,51 +770,198 @@ def calculate_traci_api():
             conn.close()
 
 
-@app.route("/api/analysis", methods=["GET"])
-def analysis_summary():
-    """Single-facility/year TRACI summary consumed by templates/Analysis.html."""
-    filters = collect_filter_params(request.args)
-    if filters.get("facility_id") is None:
-        return json_err("facility_id is required.", 400)
+ANALYSIS_ROW_LIMIT = 100000
+ANALYSIS_GROUP_OPTIONS = {
+    "state": "state",
+    "fuel": "primary_fuel_type",
+    "primary_fuel_type": "primary_fuel_type",
+    "unit_type": "unit_type",
+    "year": "reporting_year",
+    "reporting_year": "reporting_year",
+    "facility": "facility_label",
+    "facility_name": "facility_label",
+}
 
+
+def load_traci_factors():
+    """TRACI factors stored in the database, or None so the verified built-in set is used (and reported)."""
     conn = None
     try:
-        df = fetch_emissions_dataframe(filters, limit=100000)
-        if df.empty:
-            return json_err("No emissions records found for that facility and year.", 404)
-
         conn = get_db_connection()
         cursor = conn.cursor(dictionary=True)
         cursor.execute("SELECT * FROM TRACI_Factors")
-        db_factors = cursor.fetchall()
+        rows = cursor.fetchall()
         cursor.close()
+        return rows
+    except Error:
+        return None
+    finally:
+        if conn and conn.is_connected():
+            conn.close()
 
+
+@app.route("/api/analysis", methods=["GET"])
+def analysis_summary():
+    """Analytical dataset + TRACI impacts + descriptive/grouped statistics for templates/Analysis.html.
+
+    Every filter is optional: with no filters the whole database is analysed. All filters are plain
+    URL parameters, so any analysis can be reproduced from its URL.
+    """
+    filters = collect_filter_params(request.args)
+    group_key = ANALYSIS_GROUP_OPTIONS.get((request.args.get("group_by") or "state").strip().lower(), "state")
+
+    try:
+        df = fetch_emissions_dataframe(filters, limit=ANALYSIS_ROW_LIMIT)
+        if df.empty:
+            return json_err("No emissions records match the selected filters.", 404)
+
+        row_limit_reached = len(df) >= ANALYSIS_ROW_LIMIT
+        df = add_group_labels(calculate_derived_indicators(df))
+
+        db_factors = load_traci_factors()
         summary = compute_traci_impacts(df, db_factors=db_factors)
+        impacts_by_group = compute_traci_by_group(df, group_key, db_factors=db_factors)
         by_category = {c["category"]: c for c in summary["categories"]}
-
         gwp = by_category.get("Global Warming", {})
         acid = by_category.get("Acidification", {})
         smog = by_category.get("Smog Formation", {})
 
+        selection = summarize_selection(df)
+        dataset_names = (
+            sorted({str(x) for x in df["dataset_name"].dropna().unique()})
+            if "dataset_name" in df.columns else []
+        )
+
         return json_ok({
+            # TRACI results (legacy flat fields kept for older templates)
             "gwp_total": gwp.get("total_impact"),
             "ap_total": acid.get("total_impact"),
             "sp_total": smog.get("total_impact"),
             "gwp_per_mwh": gwp.get("impact_intensity_per_mwh"),
             "ap_per_mwh": acid.get("impact_intensity_per_mwh"),
             "sp_per_mwh": smog.get("impact_intensity_per_mwh"),
-            "traci_version": next(
-                (c.get("traci_version") for c in summary["categories"]), "2.2"
-            ),
+            "traci_version": summary["traci_version"],
+            "factor_source": summary["factor_source"],
+            "conversion_factor_kg_per_short_ton": summary["conversion_factor_kg_per_short_ton"],
+            "total_gross_load_mwh": summary["total_gross_load_mwh"],
+            "pollutant_masses_short_tons": summary["pollutant_masses_short_tons"],
+            "pollutant_masses_kg": summary["pollutant_masses_kg"],
             "factors_used": summary["factors_used"],
             "categories": summary["categories"],
+            "disclaimer": summary["disclaimer"],
             "records_aggregated": summary["records_aggregated"],
+            # Analytical dataset (Section 4.1)
+            "selection": selection,
+            "unique_facilities": selection["facilities"],
+            "unique_units": selection["units"],
+            "missing_value_summary": get_missing_value_summary(df),
+            # Statistics (Section 4.2)
+            "descriptive_stats": compute_all_descriptive_stats(df),
+            "group_by": group_key,
+            "grouped_stats": compute_all_grouped_stats(df, group_key),
+            "grouped_impacts": impacts_by_group,
+            # Reproducibility (Section 7)
+            "filters_applied": filters,
+            "dataset_identifier": dataset_names,
+            "analysis_date_utc": datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
+            "pipeline_version": PIPELINE_VERSION,
+            "row_limit_reached": row_limit_reached,
         })
     except Error as e:
         return json_err(f"Database error: {str(e)}", 500)
-    finally:
-        if conn and conn.is_connected():
-            conn.close()
+
+
+def _analysis_dataframe():
+    """Filtered dataframe with derived indicators and group labels, or (None, error_response)."""
+    filters = collect_filter_params(request.args)
+    df = fetch_emissions_dataframe(filters, limit=ANALYSIS_ROW_LIMIT)
+    if df.empty:
+        return None, filters, json_err("No emissions records match the selected filters.", 404)
+    return add_group_labels(calculate_derived_indicators(df)), filters, None
+
+
+def _analysis_meta(filters, df):
+    dataset_names = (
+        sorted({str(x) for x in df["dataset_name"].dropna().unique()})
+        if "dataset_name" in df.columns else []
+    )
+    return {
+        "filters_applied": filters,
+        "dataset_identifier": dataset_names,
+        "analysis_date_utc": datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
+        "pipeline_version": PIPELINE_VERSION,
+        "row_limit_reached": len(df) >= ANALYSIS_ROW_LIMIT,
+    }
+
+
+@app.route("/api/analysis/groups", methods=["GET"])
+def analysis_groups():
+    """Groups (with record counts) available for a comparison dimension under the current filters."""
+    dimension = (request.args.get("dimension") or "state").strip().lower()
+    if dimension not in GROUP_DIMENSIONS:
+        return json_err(f"Unknown dimension '{dimension}'.", 400)
+    try:
+        df, filters, err = _analysis_dataframe()
+        if err:
+            return err
+        return json_ok(list_groups(df, dimension), dimension=dimension)
+    except Error as e:
+        return json_err(f"Database error: {str(e)}", 500)
+
+
+@app.route("/api/analysis/compare", methods=["GET"])
+def analysis_compare():
+    """Compares two groups (facilities, units, states, fuels, unit types, years, or with/without a control)."""
+    dimension = (request.args.get("dimension") or "").strip().lower()
+    group_a = (request.args.get("group_a") or "").strip()
+    group_b = (request.args.get("group_b") or "").strip()
+    if dimension not in GROUP_DIMENSIONS:
+        return json_err("Choose what to compare (dimension).", 400)
+    if not group_a or not group_b:
+        return json_err("Choose two groups to compare.", 400)
+    if group_a == group_b:
+        return json_err("Group A and Group B must be different.", 400)
+
+    try:
+        df, filters, err = _analysis_dataframe()
+        if err:
+            return err
+        result = compare_groups(df, dimension, group_a, group_b, db_factors=load_traci_factors())
+        if result is None:
+            return json_err("That comparison is not available for the selected data.", 400)
+        if "empty_groups" in result:
+            return json_err("No records for: " + ", ".join(result["empty_groups"]) + " under the current filters.", 404)
+        result.update(_analysis_meta(filters, df))
+        return json_ok(result)
+    except Error as e:
+        return json_err(f"Database error: {str(e)}", 500)
+
+
+@app.route("/api/analysis/rank", methods=["GET"])
+def analysis_rank():
+    """Highest- and lowest-ranked groups for a metric (facilities, units, states, fuels, ...)."""
+    dimension = (request.args.get("dimension") or "facility").strip().lower()
+    metric = (request.args.get("metric") or "co2_mass_short_tons").strip()
+    if dimension not in GROUP_DIMENSIONS:
+        return json_err(f"Unknown dimension '{dimension}'.", 400)
+    if metric not in RANK_METRICS:
+        return json_err(f"Unknown metric '{metric}'.", 400)
+    try:
+        top_n = int(request.args.get("top_n", 10))
+    except ValueError:
+        top_n = 10
+
+    try:
+        df, filters, err = _analysis_dataframe()
+        if err:
+            return err
+        result = compute_rankings(df, dimension, metric, top_n=top_n)
+        if result is None:
+            return json_err("That ranking is not available for the selected data.", 400)
+        result.update(_analysis_meta(filters, df))
+        return json_ok(result)
+    except Error as e:
+        return json_err(f"Database error: {str(e)}", 500)
 
 
 # ==========================================
@@ -1361,6 +1517,15 @@ def uploads_history():
 # ==========================================
 # 8. EXPORT & REPRODUCIBILITY PACKAGE (Section 7)
 # ==========================================
+def csv_with_metadata(df, meta):
+    """CSV text with the reproducibility metadata as '# key: value' comment lines above the header row."""
+    lines = []
+    for key, val in meta.items():
+        text = json.dumps(val, default=str) if isinstance(val, (dict, list)) else str(val)
+        lines.append(f"# {key}: {text.replace(chr(10), ' ')}")
+    return "\n".join(lines) + "\n" + df.to_csv(index=False)
+
+
 @app.route("/api/export", methods=["GET"])
 def export_data():
     filters = collect_filter_params(request.args)
@@ -1372,6 +1537,7 @@ def export_data():
 
     try:
         df = fetch_emissions_dataframe(filters, limit=100000)
+        row_limit_reached = len(df) >= 100000
 
         if source_filter and not df.empty and "data_source" in df.columns:
             df = df[df["data_source"].fillna("").str.contains(source_filter, case=False, na=False)]
@@ -1381,19 +1547,31 @@ def export_data():
 
         df = calculate_derived_indicators(df)
 
+        dataset_names = (
+            sorted({str(x) for x in df["dataset_name"].dropna().unique()})
+            if "dataset_name" in df.columns else []
+        )
         repro_metadata = {
-            "exported_at_utc": datetime.utcnow().isoformat() + "Z",
+            "analysis_date_utc": datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
+            "dataset_identifier": dataset_names or ["unknown"],
             "export_type": export_type,
             "filters_applied": filters,
+            "selected_variable": variable,
+            "group_by": group_by,
             "source_filter": source_filter or "All Sources",
             "records_included": int(len(df)),
+            "row_limit_reached": row_limit_reached,
             "derived_formulas": {
-                "co2_intensity": "co2_mass_short_tons / gross_load_mwh",
-                "so2_intensity": "so2_mass_short_tons / gross_load_mwh",
-                "nox_intensity": "nox_mass_short_tons / gross_load_mwh",
-                "heat_rate": "heat_input_mmbtu / gross_load_mwh",
+                "co2_intensity": "co2_mass_short_tons / gross_load_mwh (undefined when gross_load_mwh <= 0)",
+                "so2_intensity": "so2_mass_short_tons / gross_load_mwh (undefined when gross_load_mwh <= 0)",
+                "nox_intensity": "nox_mass_short_tons / gross_load_mwh (undefined when gross_load_mwh <= 0)",
+                "heat_rate": "heat_input_mmbtu / gross_load_mwh (undefined when gross_load_mwh <= 0)",
+                "operating_utilization_pct": "sum_of_the_operating_time / hours in year (8760; 8784 in leap years) * 100",
+                "co2_yoy_abs_change": "co2 mass - co2 mass of the same unit in the previous calendar year",
+                "co2_yoy_pct_change": "co2_yoy_abs_change / previous-year co2 mass * 100 (undefined when previous <= 0)",
                 "short_ton_to_kg": 907.18474
-            }
+            },
+            "software_version": PIPELINE_VERSION,
         }
 
         if export_type == "traci":
@@ -1405,6 +1583,8 @@ def export_data():
             conn.close()
 
             traci_res = compute_traci_impacts(df, db_factors=db_factors)
+            repro_metadata["traci_version"] = traci_res["traci_version"]
+            repro_metadata["traci_factor_source"] = traci_res["factor_source"]
             if export_format == "json":
                 return Response(
                     json.dumps({"metadata": repro_metadata, "traci_assessment": traci_res}, indent=2, default=str),
@@ -1412,7 +1592,7 @@ def export_data():
                     headers={"Content-Disposition": "attachment; filename=epa_traci_assessment.json"},
                 )
             out_df = pd.DataFrame(traci_res["factors_used"])
-            csv_text = out_df.to_csv(index=False)
+            csv_text = csv_with_metadata(out_df, repro_metadata)
             return Response(
                 csv_text,
                 mimetype="text/csv",
@@ -1433,8 +1613,9 @@ def export_data():
                     headers={"Content-Disposition": "attachment; filename=epa_analytical_summary.json"},
                 )
             out_df = pd.DataFrame(grouped)
+            summary_meta = {**repro_metadata, "descriptive_stats": desc}
             return Response(
-                out_df.to_csv(index=False),
+                csv_with_metadata(out_df, summary_meta),
                 mimetype="text/csv",
                 headers={"Content-Disposition": "attachment; filename=epa_analytical_summary.csv"},
             )
@@ -1462,7 +1643,7 @@ def export_data():
                 )
             out_df = pd.DataFrame(pred_res["sample_predictions"])
             return Response(
-                out_df.to_csv(index=False),
+                csv_with_metadata(out_df, pred_meta),
                 mimetype="text/csv",
                 headers={"Content-Disposition": "attachment; filename=epa_predictions_export.csv"},
             )
@@ -1471,7 +1652,7 @@ def export_data():
         if export_format == "json":
             payload = {
                 "metadata": repro_metadata,
-                "records": df.where(pd.notnull(df), None).to_dict(orient="records"),
+                "records": records_from_df(df),
             }
             return Response(
                 json.dumps(payload, indent=2, default=str),
@@ -1479,10 +1660,8 @@ def export_data():
                 headers={"Content-Disposition": "attachment; filename=epa_emissions_export.json"},
             )
 
-        csv_buffer = io.StringIO()
-        df.to_csv(csv_buffer, index=False)
         return Response(
-            csv_buffer.getvalue(),
+            csv_with_metadata(df, repro_metadata),
             mimetype="text/csv",
             headers={"Content-Disposition": "attachment; filename=epa_emissions_export.csv"},
         )
