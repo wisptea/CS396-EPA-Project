@@ -9,7 +9,7 @@ from sklearn.metrics import mean_absolute_error, mean_squared_error, r2_score
 from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import OneHotEncoder, StandardScaler
 
-PIPELINE_VERSION = "2.1.0"
+PIPELINE_VERSION = "2.2.0"
 
 MODEL_HYPERPARAMETERS = {
     "Baseline (Mean Predictor)": {"strategy": "mean"},
@@ -52,8 +52,96 @@ def _build_regressor(kind="rf"):
     return RandomForestRegressor(**params)
 
 
+EMISSION_TARGETS = {"co2_mass_short_tons", "so2_mass_short_tons", "nox_mass_short_tons"}
+LEAKAGE_FEATURES = {"heat_input_mmbtu", "gross_load_mwh"}
+
+
+def _finite(x, ndigits=4):
+    """Rounded float, or None when the value is NaN/inf (keeps JSON valid)."""
+    try:
+        x = float(x)
+    except (TypeError, ValueError):
+        return None
+    return round(x, ndigits) if np.isfinite(x) else None
+
+
+def _mape(y_true, y_pred):
+    """Mean absolute percentage error over non-zero actuals; None if undefined."""
+    y_true = np.asarray(y_true, dtype=float)
+    y_pred = np.asarray(y_pred, dtype=float)
+    mask = y_true != 0
+    if not mask.any():
+        return None
+    return _finite(np.mean(np.abs((y_true[mask] - y_pred[mask]) / y_true[mask])) * 100.0, 2)
+
+
+def _regression_metrics(y_true, y_pred):
+    return {
+        "mae": _finite(mean_absolute_error(y_true, y_pred), 2),
+        "rmse": _finite(np.sqrt(mean_squared_error(y_true, y_pred)), 2),
+        "r2": _finite(r2_score(y_true, y_pred), 4) if len(y_true) >= 2 else None,
+        "mape_pct": _mape(y_true, y_pred),
+    }
+
+
+def _chronological_frames(clean_df, test_year=None):
+    """
+    Earlier years -> train, the year before the test year -> validation,
+    the test year (default: most recent) -> final test.
+    With only two usable years there is no validation period (val is None).
+    Returns None when a chronological split is not possible.
+    """
+    if "reporting_year" not in clean_df.columns:
+        return None
+    yr = pd.to_numeric(clean_df["reporting_year"], errors="coerce")
+    years = sorted(int(y) for y in yr.dropna().unique())
+    if len(years) < 2:
+        return None
+    split_year = int(test_year) if (test_year and int(test_year) in years) else years[-1]
+    prior = [y for y in years if y < split_year]
+    if not prior:
+        return None
+
+    test_df = clean_df[yr == split_year]
+    if len(prior) >= 2:
+        val_year = prior[-1]
+        train_df = clean_df[yr < val_year]
+        val_df = clean_df[yr == val_year]
+        train_years = [y for y in prior if y < val_year]
+    else:
+        val_year = None
+        train_df = clean_df[yr < split_year]
+        val_df = None
+        train_years = prior
+    if len(train_df) == 0 or len(test_df) == 0:
+        return None
+    return {
+        "train": train_df, "val": val_df, "test": test_df,
+        "train_years": train_years,
+        "val_year": val_year,
+        "test_year": split_year,
+    }
+
+
+def _pick_best_candidate(train_df, eval_df, numeric_features, categorical_features, target_col):
+    """Fit Ridge and RF on train_df and return the key with the lowest MAE on eval_df."""
+    feats = numeric_features + categorical_features
+    best_key, best_mae = "rf", np.inf
+    for key in ("ridge", "rf"):
+        p = Pipeline([
+            ("preprocessor", build_preprocessor(numeric_features, categorical_features)),
+            ("regressor", _build_regressor(key)),
+        ])
+        p.fit(train_df[feats], train_df[target_col])
+        mae = mean_absolute_error(eval_df[target_col], p.predict(eval_df[feats]))
+        if mae < best_mae:
+            best_key, best_mae = key, mae
+    return best_key
+
+
 def run_co2_prediction_pipeline(
-    df, target_col="co2_mass_short_tons", test_year=None, forecast_year=None
+    df, target_col="co2_mass_short_tons", test_year=None, forecast_year=None,
+    include_full_predictions=False,
 ):
     target_col = _resolve_target(target_col)
     numeric_features = [c for c in NUMERIC_CANDIDATES if c in df.columns and c != target_col]
@@ -77,27 +165,35 @@ def run_co2_prediction_pipeline(
         else []
     )
 
-    if len(unique_years) > 1:
-        split_year = (
-            int(test_year)
-            if (test_year and int(test_year) in unique_years)
-            else unique_years[-1]
-        )
-        train_df = clean_df[clean_df["reporting_year"] < split_year]
-        test_df = clean_df[clean_df["reporting_year"] == split_year]
-
-        if len(train_df) > 0 and len(test_df) > 0:
-            split_method = f"Chronological Split (Train: < {split_year}, Test: {split_year})"
-            X_train, y_train = train_df[all_features], train_df[target_col]
-            X_test, y_test = test_df[all_features], test_df[target_col]
+    frames = _chronological_frames(clean_df, test_year)
+    val_df = None
+    training_period = testing_period = validation_period = None
+    if frames:
+        train_df, val_df, test_df = frames["train"], frames["val"], frames["test"]
+        tr_y = frames["train_years"]
+        training_period = f"{tr_y[0]}-{tr_y[-1]}" if len(tr_y) > 1 else str(tr_y[0])
+        testing_period = str(frames["test_year"])
+        if val_df is not None and len(val_df) > 0:
+            validation_period = str(frames["val_year"])
+            split_method = (
+                f"Chronological Split (Train: {training_period}, "
+                f"Validation: {validation_period}, Test: {testing_period})"
+            )
         else:
-            split_method = "Random 80/20 Split"
-            X_train, X_test, y_train, y_test = train_test_split_custom(clean_df, all_features, target_col)
+            val_df = None
+            split_method = (
+                f"Chronological Split (Train: {training_period}, Test: {testing_period}; "
+                "no validation year available)"
+            )
+        X_train, y_train = train_df[all_features], train_df[target_col]
+        X_test, y_test = test_df[all_features], test_df[target_col]
     else:
-        split_method = "Random 80/20 Split (Single Year Dataset)"
+        split_method = (
+            "Random 80/20 Split (Single Year Dataset)" if len(unique_years) <= 1
+            else "Random 80/20 Split (chronological split not possible)"
+        )
         X_train, X_test, y_train, y_test = train_test_split_custom(clean_df, all_features, target_col)
-
-    preprocessor = build_preprocessor(numeric_features, categorical_features)
+        train_df = clean_df.loc[X_train.index]
 
     models = [
         ("Baseline (Mean Predictor)", "baseline", DummyRegressor(strategy="mean")),
@@ -106,46 +202,59 @@ def run_co2_prediction_pipeline(
     ]
 
     evaluation_results = []
-    predictions_sample = pd.DataFrame({"actual_target": y_test.values})
-
+    predictions_full = pd.DataFrame({"actual_target": y_test.values})
     test_indices = y_test.index
     for id_col in ["facility_id", "facility_name", "unit_id", "reporting_year"]:
         if id_col in clean_df.columns:
-            predictions_sample[id_col] = clean_df.loc[test_indices, id_col].values
+            predictions_full[id_col] = clean_df.loc[test_indices, id_col].values
 
-    best_r2 = -np.inf
-    best_kind = "rf"
-    best_model_label = "Candidate 2 (Random Forest)"
+    selection_scores = {}
     candidate_idx = 0
-
     for model_name, kind, regressor in models:
-        clf = Pipeline(steps=[("preprocessor", preprocessor), ("regressor", regressor)])
+        clf = Pipeline(steps=[
+            ("preprocessor", build_preprocessor(numeric_features, categorical_features)),
+            ("regressor", regressor),
+        ])
         clf.fit(X_train, y_train)
         y_pred = clf.predict(X_test)
+        test_m = _regression_metrics(y_test, y_pred)
 
-        mae = mean_absolute_error(y_test, y_pred)
-        rmse = np.sqrt(mean_squared_error(y_test, y_pred))
-        r2 = r2_score(y_test, y_pred)
-
-        evaluation_results.append({
+        row = {
             "model": model_name,
             "parameters": MODEL_HYPERPARAMETERS.get(model_name, {}),
-            "mae": round(float(mae), 2),
-            "rmse": round(float(rmse), 2),
-            "mae_short_tons": round(float(mae), 2),
-            "rmse_short_tons": round(float(rmse), 2),
-            "r2_score": round(float(r2), 4),
-        })
+            "mae": test_m["mae"],
+            "rmse": test_m["rmse"],
+            "mae_short_tons": test_m["mae"],
+            "rmse_short_tons": test_m["rmse"],
+            "r2_score": test_m["r2"],
+            "mape_pct": test_m["mape_pct"],
+        }
+        sel_mae = test_m["mae"]
+        if val_df is not None:
+            val_m = _regression_metrics(val_df[target_col], clf.predict(val_df[all_features]))
+            row.update({
+                "val_mae": val_m["mae"], "val_rmse": val_m["rmse"],
+                "val_r2": val_m["r2"], "val_mape_pct": val_m["mape_pct"],
+            })
+            sel_mae = val_m["mae"]
+        evaluation_results.append(row)
 
         if kind == "baseline":
-            predictions_sample["baseline_pred"] = np.round(y_pred, 2)
+            predictions_full["baseline_pred"] = np.round(y_pred, 2)
         else:
             candidate_idx += 1
-            predictions_sample[f"candidate_{candidate_idx}_pred"] = np.round(y_pred, 2)
-            if r2 > best_r2:
-                best_r2 = r2
-                best_kind = kind
-                best_model_label = model_name
+            predictions_full[f"candidate_{candidate_idx}_pred"] = np.round(y_pred, 2)
+            selection_scores[kind] = (model_name, sel_mae if sel_mae is not None else np.inf)
+
+    # Model selection uses the validation year when one exists, so the final test
+    # year stays untouched. Without a validation year it falls back to the test set
+    # (optimistic) and says so.
+    best_kind = min(selection_scores, key=lambda k: selection_scores[k][1])
+    best_model_label = selection_scores[best_kind][0]
+    if val_df is not None:
+        selection_basis = f"Lowest MAE on validation year {validation_period} (test year untouched)"
+    else:
+        selection_basis = "Lowest MAE on the test set (no validation year available; test scores are optimistic)"
 
     training_ranges = {}
     for feat in numeric_features:
@@ -192,7 +301,16 @@ def run_co2_prediction_pipeline(
                 unit_dict[feat] = round(float(r[feat]), 2) if pd.notna(r[feat]) else 0.0
             baseline_units.append(unit_dict)
 
-    return {
+    leakage_note = None
+    if target_col in EMISSION_TARGETS and LEAKAGE_FEATURES & set(numeric_features):
+        leakage_note = (
+            "Same-year heat input and gross load almost determine emissions "
+            "(emissions = fuel burned x emission factor), so high scores here "
+            "describe how well the model recovers that relationship, not how well it "
+            "forecasts future emissions. Use previous-year values for genuine prediction."
+        )
+
+    result = {
         "pipeline_version": PIPELINE_VERSION,
         "target": target_col,
         "features_used": all_features,
@@ -200,15 +318,25 @@ def run_co2_prediction_pipeline(
         "categorical_features": categorical_features,
         "model_hyperparameters": MODEL_HYPERPARAMETERS,
         "split_method": split_method,
+        "training_period": training_period,
+        "validation_period": validation_period,
+        "testing_period": testing_period,
         "train_records": int(len(X_train)),
+        "validation_records": int(len(val_df)) if val_df is not None else 0,
         "test_records": int(len(X_test)),
         "known_years": unique_years,
+        "selected_model": best_model_label,
+        "selection_basis": selection_basis,
+        "leakage_note": leakage_note,
         "training_ranges": training_ranges,
         "baseline_units": baseline_units,
         "model_metrics": evaluation_results,
-        "sample_predictions": predictions_sample.head(25).replace({np.nan: None}).to_dict(orient="records"),
+        "sample_predictions": predictions_full.head(25).replace({np.nan: None}).to_dict(orient="records"),
         "future_forecast": future_forecast,
     }
+    if include_full_predictions:
+        result["full_predictions"] = predictions_full.replace({np.nan: None}).to_dict(orient="records")
+    return result
 
 
 def run_sensitivity_and_scenarios(
@@ -251,6 +379,7 @@ def run_sensitivity_and_scenarios(
             "max": float(s.max()) if not s.empty else 0.0,
         }
 
+    selection_basis = "Chosen by user"
     if model_choice == "ridge":
         regressor = _build_regressor("ridge")
         model_label = "Candidate 1 (Ridge Regression)"
@@ -260,22 +389,26 @@ def run_sensitivity_and_scenarios(
         model_label = "Candidate 2 (Random Forest)"
         params_used = MODEL_HYPERPARAMETERS["Candidate 2 (Random Forest)"]
     else:
-        split_idx = max(1, int(len(clean_df) * 0.8))
-        tr_df, te_df = clean_df.iloc[:split_idx], clean_df.iloc[split_idx:]
+        # "Best" uses the same chronological train/validation logic as the prediction
+        # module (validation year if available, else the test year), never a random cut.
+        frames = _chronological_frames(clean_df)
         best_choice = "rf"
-        model_label = "Candidate 2 (Random Forest)"
-        params_used = MODEL_HYPERPARAMETERS["Candidate 2 (Random Forest)"]
-        if len(te_df) >= 3:
-            best_score = -np.inf
-            for cand_key, cand_lbl in [("ridge", "Candidate 1 (Ridge Regression)"), ("rf", "Candidate 2 (Random Forest)")]:
-                p = Pipeline([("preprocessor", build_preprocessor(numeric_features, categorical_features)), ("regressor", _build_regressor(cand_key))])
-                p.fit(tr_df[all_features], tr_df[target_col])
-                sc = r2_score(te_df[target_col], p.predict(te_df[all_features]))
-                if sc > best_score:
-                    best_score = sc
-                    best_choice = cand_key
-                    model_label = f"{cand_lbl} (Auto-Best)"
-                    params_used = MODEL_HYPERPARAMETERS[cand_lbl]
+        if frames is not None:
+            eval_df = frames["val"] if frames["val"] is not None else frames["test"]
+            best_choice = _pick_best_candidate(
+                frames["train"], eval_df, numeric_features, categorical_features, target_col
+            )
+            selection_basis = (
+                f"Lowest MAE on validation year {frames['val_year']}" if frames["val"] is not None
+                else f"Lowest MAE on test year {frames['test_year']} (no validation year available)"
+            )
+        else:
+            selection_basis = "Default (Random Forest): chronological selection not possible"
+        cand_lbl = (
+            "Candidate 1 (Ridge Regression)" if best_choice == "ridge" else "Candidate 2 (Random Forest)"
+        )
+        model_label = f"{cand_lbl} (Auto-Best)"
+        params_used = MODEL_HYPERPARAMETERS[cand_lbl]
         regressor = _build_regressor(best_choice)
 
     pipeline = Pipeline(steps=[
@@ -364,6 +497,14 @@ def run_sensitivity_and_scenarios(
             if val < f_min or val > f_max:
                 warnings.append(f"{feat}={round(val, 1)} outside training range [{round(f_min, 1)}, {round(f_max, 1)}]")
 
+        for cat in categorical_features:
+            seen = {str(v).lower() for v in clean_df[cat].dropna().unique()}
+            if str(s_row.get(cat, "")).lower() not in seen and s_row.get(cat) != base_row.get(cat):
+                warnings.append(
+                    f"{cat}='{s_row.get(cat)}' never appears in the training data; "
+                    "any change shown only reflects removing the original category, not a learned effect of the new one"
+                )
+
         scenarios_out.append({
             "scenario": name,
             "description": desc,
@@ -377,6 +518,7 @@ def run_sensitivity_and_scenarios(
         "pipeline_version": PIPELINE_VERSION,
         "model_used": model_label,
         "model_parameters": params_used,
+        "model_selection_basis": selection_basis,
         "features_used": all_features,
         "target": target_col,
         "baseline_inputs": base_row,

@@ -1526,14 +1526,116 @@ def csv_with_metadata(df, meta):
     return "\n".join(lines) + "\n" + df.to_csv(index=False)
 
 
+XLSX_MIMETYPE = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+
+# Column sets for the Download page's three datasets (all taken from the joined analytic table).
+FACILITY_EXPORT_COLS = ["facility_id", "facility_name", "state", "county", "latitude", "longitude", "source_category"]
+UNIT_EXPORT_COLS = [
+    "facility_id", "facility_name", "state", "unit_id", "unit_type",
+    "so2_controls", "nox_controls", "pm_controls",
+]
+POLLUTANT_COLUMNS = {
+    "CO2": ["co2_mass_short_tons", "co2_rate_short_tons_mmbtu", "co2_intensity", "co2_yoy_abs_change", "co2_yoy_pct_change"],
+    "SO2": ["so2_mass_short_tons", "so2_rate_lbs_mmbtu", "so2_intensity"],
+    "NOX": ["nox_mass_short_tons", "nox_rate_lbs_mmbtu", "nox_intensity"],
+}
+DATASET_TO_EXPORT_TYPE = {"facilities": "facilities", "units": "units", "annual": "emissions"}
+
+
+def normalize_export_format(raw):
+    fmt = (raw or "csv").strip().lower()
+    if fmt in ("excel", "xlsx", "xls"):
+        return "xlsx"
+    return "json" if fmt == "json" else "csv"
+
+
+def metadata_dataframe(meta):
+    rows = []
+    for key, val in meta.items():
+        rows.append({
+            "key": key,
+            "value": json.dumps(val, default=str) if isinstance(val, (dict, list)) else str(val),
+        })
+    return pd.DataFrame(rows)
+
+
+def build_export_response(fmt, base_name, sheets, metadata, main_sheet=None):
+    """
+    One place that turns analysis tables + reproducibility metadata into a download.
+      csv  -> main sheet, metadata as '# key: value' comment lines
+      xlsx -> one worksheet per table plus a 'Metadata' worksheet
+      json -> {"metadata": ..., "<sheet name>": [records], ...}
+    """
+    main_sheet = main_sheet or next(iter(sheets))
+    if fmt == "json":
+        payload = {"metadata": metadata}
+        for name, frame in sheets.items():
+            payload[name] = records_from_df(frame)
+        return Response(
+            json.dumps(payload, indent=2, default=str),
+            mimetype="application/json",
+            headers={"Content-Disposition": f"attachment; filename={base_name}.json"},
+        )
+    if fmt == "xlsx":
+        buf = io.BytesIO()
+        with pd.ExcelWriter(buf, engine="openpyxl") as writer:
+            for name, frame in sheets.items():
+                frame.to_excel(writer, sheet_name=name[:31], index=False)
+            metadata_dataframe(metadata).to_excel(writer, sheet_name="Metadata", index=False)
+        return Response(
+            buf.getvalue(),
+            mimetype=XLSX_MIMETYPE,
+            headers={"Content-Disposition": f"attachment; filename={base_name}.xlsx"},
+        )
+    other = [n for n in sheets if n != main_sheet]
+    meta = dict(metadata)
+    if other:
+        meta["other_tables_available_in_xlsx_or_json"] = other
+    return Response(
+        csv_with_metadata(sheets[main_sheet], meta),
+        mimetype="text/csv",
+        headers={"Content-Disposition": f"attachment; filename={base_name}.csv"},
+    )
+
+
+def _json_arg(raw):
+    if not raw:
+        return None
+    try:
+        val = json.loads(raw)
+        return val if isinstance(val, dict) else None
+    except (TypeError, ValueError):
+        return None
+
+
+DERIVED_FORMULAS = {
+    "co2_intensity": "co2_mass_short_tons / gross_load_mwh (undefined when gross_load_mwh <= 0)",
+    "so2_intensity": "so2_mass_short_tons / gross_load_mwh (undefined when gross_load_mwh <= 0)",
+    "nox_intensity": "nox_mass_short_tons / gross_load_mwh (undefined when gross_load_mwh <= 0)",
+    "heat_rate": "heat_input_mmbtu / gross_load_mwh (undefined when gross_load_mwh <= 0)",
+    "operating_utilization_pct": "sum_of_the_operating_time / hours in year (8760; 8784 in leap years) * 100",
+    "co2_yoy_abs_change": "co2 mass - co2 mass of the same unit in the previous calendar year",
+    "co2_yoy_pct_change": "co2_yoy_abs_change / previous-year co2 mass * 100 (undefined when previous <= 0)",
+    "short_ton_to_kg": 907.18474,
+}
+
+
 @app.route("/api/export", methods=["GET"])
 def export_data():
-    filters = collect_filter_params(request.args)
-    export_type = (request.args.get("export_type") or "emissions").strip().lower()
-    export_format = (request.args.get("format") or "csv").strip().lower()
-    source_filter = (request.args.get("source") or "").strip()
-    variable = (request.args.get("variable") or "co2_mass_short_tons").strip()
-    group_by = (request.args.get("group_by") or "state").strip()
+    args = request.args.to_dict()
+    # The Download page sends `facility` (free text) and `dataset`; map them onto the
+    # names the rest of the backend uses so those controls actually filter/select.
+    if args.get("facility") and not args.get("facility_name"):
+        args["facility_name"] = args["facility"]
+    filters = collect_filter_params(args)
+
+    dataset = (args.get("dataset") or "").strip().lower()
+    export_type = (args.get("export_type") or DATASET_TO_EXPORT_TYPE.get(dataset) or "emissions").strip().lower()
+    export_format = normalize_export_format(args.get("format"))
+    source_filter = (args.get("source") or "").strip()
+    pollutant = (args.get("pollutant") or "").strip().upper()
+    variable = (args.get("variable") or "co2_mass_short_tons").strip()
+    group_by = (args.get("group_by") or "state").strip()
 
     try:
         df = fetch_emissions_dataframe(filters, limit=100000)
@@ -1561,19 +1663,11 @@ def export_data():
             "source_filter": source_filter or "All Sources",
             "records_included": int(len(df)),
             "row_limit_reached": row_limit_reached,
-            "derived_formulas": {
-                "co2_intensity": "co2_mass_short_tons / gross_load_mwh (undefined when gross_load_mwh <= 0)",
-                "so2_intensity": "so2_mass_short_tons / gross_load_mwh (undefined when gross_load_mwh <= 0)",
-                "nox_intensity": "nox_mass_short_tons / gross_load_mwh (undefined when gross_load_mwh <= 0)",
-                "heat_rate": "heat_input_mmbtu / gross_load_mwh (undefined when gross_load_mwh <= 0)",
-                "operating_utilization_pct": "sum_of_the_operating_time / hours in year (8760; 8784 in leap years) * 100",
-                "co2_yoy_abs_change": "co2 mass - co2 mass of the same unit in the previous calendar year",
-                "co2_yoy_pct_change": "co2_yoy_abs_change / previous-year co2 mass * 100 (undefined when previous <= 0)",
-                "short_ton_to_kg": 907.18474
-            },
+            "derived_formulas": DERIVED_FORMULAS,
             "software_version": PIPELINE_VERSION,
         }
 
+        # ---------------- TRACI ----------------
         if export_type == "traci":
             conn = get_db_connection()
             cursor = conn.cursor(dictionary=True)
@@ -1591,14 +1685,12 @@ def export_data():
                     mimetype="application/json",
                     headers={"Content-Disposition": "attachment; filename=epa_traci_assessment.json"},
                 )
-            out_df = pd.DataFrame(traci_res["factors_used"])
-            csv_text = csv_with_metadata(out_df, repro_metadata)
-            return Response(
-                csv_text,
-                mimetype="text/csv",
-                headers={"Content-Disposition": "attachment; filename=epa_traci_assessment.csv"},
+            return build_export_response(
+                export_format, "epa_traci_assessment",
+                {"TRACI Factors Used": pd.DataFrame(traci_res["factors_used"])}, repro_metadata,
             )
 
+        # ---------------- Summary statistics ----------------
         if export_type == "summary":
             desc = compute_descriptive_stats(df, variable)
             grouped = compute_grouped_stats(df, group_by, variable)
@@ -1607,64 +1699,149 @@ def export_data():
                     json.dumps({
                         "metadata": repro_metadata,
                         "descriptive_stats": desc,
-                        "grouped_stats": grouped
+                        "grouped_stats": grouped,
                     }, indent=2, default=str),
                     mimetype="application/json",
                     headers={"Content-Disposition": "attachment; filename=epa_analytical_summary.json"},
                 )
-            out_df = pd.DataFrame(grouped)
-            summary_meta = {**repro_metadata, "descriptive_stats": desc}
-            return Response(
-                csv_with_metadata(out_df, summary_meta),
-                mimetype="text/csv",
-                headers={"Content-Disposition": "attachment; filename=epa_analytical_summary.csv"},
+            return build_export_response(
+                export_format, "epa_analytical_summary",
+                {"Grouped Statistics": pd.DataFrame(grouped)},
+                {**repro_metadata, "descriptive_stats": desc},
             )
 
+        # ---------------- Predictions (full test set + metrics + forecast) ----------------
         if export_type == "predictions":
-            pred_target = _resolve_prediction_target(variable)
-            pred_res = run_co2_prediction_pipeline(df, target_col=pred_target)
+            pred_target = _resolve_prediction_target(args.get("target") or variable)
+            pred_res = run_co2_prediction_pipeline(
+                df,
+                target_col=pred_target,
+                test_year=args.get("test_year") or None,
+                forecast_year=args.get("forecast_year") or None,
+                include_full_predictions=True,
+            )
             pred_meta = {
                 **repro_metadata,
                 "pipeline_version": pred_res.get("pipeline_version", PIPELINE_VERSION),
                 "target": pred_target,
                 "split_method": pred_res.get("split_method"),
+                "training_period": pred_res.get("training_period"),
+                "validation_period": pred_res.get("validation_period"),
+                "testing_period": pred_res.get("testing_period"),
                 "train_records": pred_res.get("train_records"),
+                "validation_records": pred_res.get("validation_records"),
                 "test_records": pred_res.get("test_records"),
+                "selected_model": pred_res.get("selected_model"),
+                "selection_basis": pred_res.get("selection_basis"),
+                "leakage_note": pred_res.get("leakage_note"),
                 "features_used": pred_res.get("features_used"),
                 "model_hyperparameters": pred_res.get("model_hyperparameters"),
                 "model_metrics": pred_res.get("model_metrics"),
                 "training_ranges": pred_res.get("training_ranges"),
             }
+            metrics_df = pd.DataFrame([
+                {**{k: v for k, v in m.items() if k != "parameters"},
+                 "parameters": json.dumps(m.get("parameters", {}))}
+                for m in pred_res.get("model_metrics", [])
+            ])
+            sheets = {
+                "Test Predictions": pd.DataFrame(pred_res.get("full_predictions", [])),
+                "Model Metrics": metrics_df,
+            }
+            forecast = pred_res.get("future_forecast") or {}
+            if forecast.get("facility_forecasts"):
+                sheets["Forecast"] = pd.DataFrame(forecast["facility_forecasts"])
+            if forecast.get("projected_series"):
+                sheets["Forecast Totals"] = pd.DataFrame(forecast["projected_series"])
             if export_format == "json":
+                pred_res_out = {k: v for k, v in pred_res.items() if k != "full_predictions"}
                 return Response(
-                    json.dumps({"metadata": pred_meta, "prediction_results": pred_res}, indent=2, default=str),
+                    json.dumps({
+                        "metadata": pred_meta,
+                        "prediction_results": pred_res_out,
+                        "test_predictions": records_from_df(sheets["Test Predictions"]),
+                    }, indent=2, default=str),
                     mimetype="application/json",
                     headers={"Content-Disposition": "attachment; filename=epa_predictions_export.json"},
                 )
-            out_df = pd.DataFrame(pred_res["sample_predictions"])
-            return Response(
-                csv_with_metadata(out_df, pred_meta),
-                mimetype="text/csv",
-                headers={"Content-Disposition": "attachment; filename=epa_predictions_export.csv"},
-            )
+            return build_export_response(export_format, "epa_predictions_export", sheets, pred_meta,
+                                         main_sheet="Test Predictions")
 
-        # Default: filtered emissions dataset with derived indicators
-        if export_format == "json":
-            payload = {
-                "metadata": repro_metadata,
-                "records": records_from_df(df),
+        # ---------------- Sensitivity & scenarios ----------------
+        if export_type == "sensitivity":
+            sens_target = _resolve_prediction_target(args.get("target") or variable)
+            baseline_inputs = _json_arg(args.get("baseline_inputs"))
+            sens = run_sensitivity_and_scenarios(
+                df=df,
+                target_col=sens_target,
+                model_choice=args.get("model_choice") or "best",
+                baseline_inputs=baseline_inputs,
+                sweep_variable=args.get("sweep_variable") or "gross_load_mwh",
+                min_multiplier=float(args.get("min_multiplier") or 0.6),
+                max_multiplier=float(args.get("max_multiplier") or 1.4),
+                steps=int(args.get("steps") or 17),
+                custom_fuel=args.get("custom_fuel") or None,
+            )
+            curve_df = pd.DataFrame(sens["oat_curve"])
+            scen_df = pd.DataFrame(sens["scenarios"])
+            if not scen_df.empty:
+                scen_df["out_of_range_warnings"] = scen_df["out_of_range_warnings"].apply(
+                    lambda w: "; ".join(w) if w else ""
+                )
+            base_df = pd.DataFrame(
+                [{"input": k, "baseline_value": v} for k, v in sens["baseline_inputs"].items()]
+            )
+            sens_meta = {
+                **repro_metadata,
+                "target": sens_target,
+                "model_used": sens["model_used"],
+                "model_parameters": sens["model_parameters"],
+                "model_selection_basis": sens.get("model_selection_basis"),
+                "features_used": sens["features_used"],
+                "baseline_prediction": sens["baseline_prediction"],
+                "baseline_inputs": sens["baseline_inputs"],
+                "sweep_variable": sens["sweep_variable"],
+                "sweep_config": sens["sweep_config"],
+                "baseline_variable_value": sens["baseline_variable_value"],
+                "training_range_of_swept_variable": sens["training_range"],
+                "percentage_change_formula": "(scenario prediction - baseline prediction) / baseline prediction * 100",
+                "interpretation_note": sens["interpretation_note"],
             }
-            return Response(
-                json.dumps(payload, indent=2, default=str),
-                mimetype="application/json",
-                headers={"Content-Disposition": "attachment; filename=epa_emissions_export.json"},
+            sheets = {"OAT Curve": curve_df, "Scenarios": scen_df, "Baseline Inputs": base_df}
+            part = (args.get("part") or "curve").strip().lower()
+            main = "Scenarios" if part == "scenarios" else "OAT Curve"
+            if export_format == "json":
+                return Response(
+                    json.dumps({"metadata": sens_meta, "oat_curve": sens["oat_curve"],
+                                "scenarios": sens["scenarios"]}, indent=2, default=str),
+                    mimetype="application/json",
+                    headers={"Content-Disposition": "attachment; filename=epa_sensitivity_export.json"},
+                )
+            return build_export_response(
+                export_format,
+                "epa_sensitivity_scenarios" if main == "Scenarios" else "epa_sensitivity_curve",
+                sheets, sens_meta, main_sheet=main,
             )
 
-        return Response(
-            csv_with_metadata(df, repro_metadata),
-            mimetype="text/csv",
-            headers={"Content-Disposition": "attachment; filename=epa_emissions_export.csv"},
-        )
+        # ---------------- Facilities / Units (Download page) ----------------
+        if export_type in ("facilities", "units"):
+            cols = FACILITY_EXPORT_COLS if export_type == "facilities" else UNIT_EXPORT_COLS
+            key = ["facility_id"] if export_type == "facilities" else ["facility_id", "unit_id"]
+            sub = df[[c for c in cols if c in df.columns]].drop_duplicates(subset=key).sort_values(key)
+            repro_metadata["records_included"] = int(len(sub))
+            repro_metadata["note"] = (
+                f"Distinct {export_type} that have at least one annual record matching the filters."
+            )
+            return build_export_response(export_format, f"epa_{export_type}", {export_type.title(): sub}, repro_metadata)
+
+        # ---------------- Default: filtered annual dataset with derived indicators ----------------
+        if pollutant in POLLUTANT_COLUMNS:
+            drop = [c for p, cols in POLLUTANT_COLUMNS.items() if p != pollutant for c in cols]
+            df = df.drop(columns=[c for c in drop if c in df.columns])
+            repro_metadata["pollutant_columns_kept"] = pollutant
+        return build_export_response(export_format, "epa_emissions_export", {"Emissions": df}, repro_metadata)
+    except ValueError as ve:
+        return json_err(str(ve), 400)
     except Error as e:
         return json_err(f"Database error during export: {str(e)}", 500)
 

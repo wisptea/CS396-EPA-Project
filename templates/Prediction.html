@@ -160,19 +160,19 @@
 
         .trajectory-box {
             background-color: #fafcfa; border: 1px solid #e1e8df; border-radius: 10px;
-            padding: 22px; margin-bottom: 25px; height: 370px;
+            padding: 22px 22px 18px; margin-bottom: 32px; min-height: 370px; height: auto;
         }
         .trajectory-box h3 { color: #123524; font-size: 17px; margin-bottom: 4px; }
         .trajectory-box p { color: #6b7971; font-size: 13px; margin-bottom: 12px; }
         .trajectory-canvas-wrap { position: relative; height: 275px; width: 100%; }
 
-        .charts-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 25px; margin-bottom: 20px; }
-        .chart-box { background-color: #fafcfa; border: 1px solid #e1e8df; border-radius: 10px; padding: 20px; height: 390px; position: relative; }
+        .charts-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 32px; margin-top: 32px; margin-bottom: 36px; align-items: stretch; }
+        .chart-box { background-color: #fafcfa; border: 1px solid #e1e8df; border-radius: 10px; padding: 20px 20px 18px; min-height: 390px; height: auto; position: relative; display: flex; flex-direction: column; }
         .chart-box h3 { color: #123524; font-size: 16px; margin-bottom: 4px; }
         .chart-box p { color: #6b7971; font-size: 12px; margin-bottom: 10px; }
         .canvas-wrapper { position: relative; height: 285px; width: 100%; }
 
-        .scenario-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; }
+        .scenario-cards { margin-top: 8px; display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; }
         .scenario-card {
             background-color: #f7faf6; border: 1px solid #dce6da; border-radius: 8px; padding: 12px 14px; font-size: 13px;
         }
@@ -181,6 +181,14 @@
         .scenario-warn-text { color: #8a4b12; font-size: 11.5px; margin-top: 6px; font-weight: bold; }
 
         .results-header { display: flex; justify-content: space-between; align-items: center; gap: 20px; margin-bottom: 22px; flex-wrap: wrap; }
+        .export-bar { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; margin-top: 6px; }
+        .export-bar select { padding: 10px 12px; border: 1px solid #cdd8cf; border-radius: 8px; font-size: 14px; }
+        .export-note { color: #6b7971; font-size: 13px; margin-top: 12px; }
+        .chart-actions { display: flex; gap: 8px; margin-top: auto; padding-top: 16px; flex-wrap: wrap; }
+        .trajectory-box .chart-actions { margin-top: 0; padding-top: 16px; }
+        .chart-actions button { background: #fff; color: #174c32; border: 1px solid #174c32; border-radius: 6px; padding: 5px 11px; font-size: 12px; font-weight: bold; cursor: pointer; }
+        .chart-actions button:hover { background: #174c32; color: #fff; }
+        .leak-note { background: #fff7e0; border-left: 4px solid #e0a100; color: #5a4300; padding: 10px 14px; border-radius: 6px; font-size: 13px; margin: 0 0 18px; display: none; }
         .results-count { background-color: #dcebd8; color: #174c32; padding: 7px 13px; border-radius: 20px; font-size: 13px; font-weight: bold; }
         .table-container { overflow-x: auto; }
         table { width: 100%; border-collapse: collapse; }
@@ -347,6 +355,7 @@
                     <p id="featuresUsedText"><strong>Model Characteristics:</strong> Baseline vs. candidate regression models evaluated on held-out data.</p>
                 </div>
 
+                <div class="leak-note" id="leakageNote"></div>
                 <div class="feature-chips" id="resultFeatureChips" style="margin-top: 0; margin-bottom: 20px; padding-top: 0; border-top: none;">
                     <strong style="font-size: 12.5px; color: #123524;">Active Features Used:</strong>
                 </div>
@@ -485,6 +494,10 @@
                     <div class="trajectory-canvas-wrap">
                         <canvas id="trajectoryChart"></canvas>
                     </div>
+                        <div class="chart-actions">
+                            <button type="button" onclick="downloadChartPng(trajectoryChartInstance, 'trajectoryChartTitle', 'trajectory')">Download PNG</button>
+                            <button type="button" onclick="downloadChartCsv(trajectoryChartInstance, 'trajectoryChartTitle', 'trajectory')">Download data (CSV)</button>
+                        </div>
                 </div>
 
                 <div class="charts-grid">
@@ -494,6 +507,10 @@
                         <div class="canvas-wrapper">
                             <canvas id="errorComparisonChart"></canvas>
                         </div>
+                        <div class="chart-actions">
+                            <button type="button" onclick="downloadChartPng(sensitivityChartInstance, 'oatChartTitle', 'sensitivity_curve')">Download PNG</button>
+                            <button type="button" onclick="downloadChartCsv(sensitivityChartInstance, 'oatChartTitle', 'sensitivity_curve')">Download data (CSV)</button>
+                        </div>
                     </div>
 
                     <div class="chart-box">
@@ -501,6 +518,10 @@
                         <p id="forecastChartSub">Predicted target values across baseline and named operational scenarios (hover for % and absolute change vs. baseline).</p>
                         <div class="canvas-wrapper">
                             <canvas id="actualVsPredChart"></canvas>
+                        </div>
+                        <div class="chart-actions">
+                            <button type="button" onclick="downloadChartPng(scenarioChartInstance, 'forecastChartTitle', 'scenario_comparison')">Download PNG</button>
+                            <button type="button" onclick="downloadChartCsv(scenarioChartInstance, 'forecastChartTitle', 'scenario_comparison')">Download data (CSV)</button>
                         </div>
                     </div>
                 </div>
@@ -542,7 +563,7 @@
                     <div>
                         <span class="step">STEP 4</span>
                         <h2>Historical Validation Metrics</h2>
-                        <p>Baseline predictor compared against candidate regression models on held-out test data.</p>
+                        <p id="metricsSubtitle">Baseline predictor compared against candidate regression models on held-out test data. Test columns are final scores; the model is chosen on the validation year.</p>
                     </div>
                     <div class="results-count" id="targetBadgeLabel">Target: CO₂</div>
                 </div>
@@ -555,6 +576,9 @@
                                 <th>MAE</th>
                                 <th>RMSE</th>
                                 <th>R² Score</th>
+                                <th>MAPE %</th>
+                                <th>Validation MAE</th>
+                                <th>Validation R²</th>
                             </tr>
                         </thead>
                         <tbody id="metricsTableBody"></tbody>
@@ -591,6 +615,25 @@
                 </div>
             </div>
 
+            <div class="panel" id="exportPanel">
+                <div class="panel-header">
+                    <span class="step">STEP 5</span>
+                    <h2>Export Results</h2>
+                    <p>Every export carries reproducibility metadata: analysis date, dataset, filters, model, parameters, features, training / validation / testing periods and pipeline version. CSV stores it as <code>#</code> comment lines; Excel adds a Metadata sheet; JSON adds a metadata object.</p>
+                </div>
+                <div class="export-bar">
+                    <select id="exportFormat" aria-label="Export format">
+                        <option value="csv">CSV</option>
+                        <option value="xlsx">Excel (.xlsx, all tables)</option>
+                        <option value="json">JSON</option>
+                    </select>
+                    <button type="button" class="secondary-button" onclick="exportResults('predictions')">Predictions &amp; Model Metrics</button>
+                    <button type="button" class="secondary-button" onclick="exportResults('sensitivity', 'curve')">Sensitivity Curve</button>
+                    <button type="button" class="secondary-button" onclick="exportResults('sensitivity', 'scenarios')">Scenario Comparison</button>
+                </div>
+                <p class="export-note">CSV exports one table (use Excel or JSON to get metrics, forecasts, scenarios and baseline inputs together). Predictions export contains the full test set, not just the 25-row preview. Chart images and chart data are downloadable under each chart.</p>
+            </div>
+
         </div>
 
     </main>
@@ -611,6 +654,9 @@
         let currentTargetLabel = "CO₂ Mass (Short Tons)";
         let activeOatMultiplier = 1.0;
         let activeOatPct = 0;
+        let lastRunParams = null;
+        let lastSensParams = null;
+        let selectedModelName = null;
 
         let trajectoryChartInstance = null;
         let sensitivityChartInstance = null;
@@ -763,6 +809,7 @@
             if (fuel) params.append("fuel", fuel);
             if (testYear) params.append("test_year", testYear);
             if (forecastYear) params.append("forecast_year", forecastYear);
+            const pendingRunParams = { target, state, fuel, testYear, forecastYear };
 
             try {
                 const response = await fetch(`/api/predict?${params.toString()}`);
@@ -773,6 +820,8 @@
                 }
 
                 const data = result.data || {};
+                lastRunParams = pendingRunParams;
+                selectedModelName = data.selected_model || null;
                 currentTargetCol = data.target || target;
                 currentTargetLabel = document.getElementById("predictTarget").selectedOptions[0].text;
                 allSamples = data.sample_predictions || [];
@@ -803,7 +852,7 @@
 
                 document.getElementById("splitMethodValue").textContent = data.split_method || "—";
                 document.getElementById("recordCountsSub").textContent =
-                    `Train: ${(data.train_records || 0).toLocaleString()} • Test: ${(data.test_records || 0).toLocaleString()}`;
+                    `Train: ${(data.train_records || 0).toLocaleString()} • ` + (data.validation_records ? `Validation: ${data.validation_records.toLocaleString()} • ` : "") + `Test: ${(data.test_records || 0).toLocaleString()}`;
 
                 const featuresList = Array.isArray(data.features_used) && data.features_used.length > 0
                     ? data.features_used
@@ -818,13 +867,21 @@
                 document.getElementById("featuresUsedText").innerHTML =
                     `<strong>Model Characteristics:</strong> ${modelSummary} • Evaluated on historical holdout records with OAT sensitivity and scenario simulation.`;
 
+                const leakEl = document.getElementById("leakageNote");
+                if (data.leakage_note) {
+                    leakEl.textContent = "Leakage caution: " + data.leakage_note;
+                    leakEl.style.display = "block";
+                } else {
+                    leakEl.style.display = "none";
+                }
+                if (data.selection_basis) {
+                    document.getElementById("metricsSubtitle").textContent =
+                        "Baseline predictor compared against candidate regression models on held-out test data. Model choice: " + data.selection_basis + ".";
+                }
+
                 const metrics = data.model_metrics || [];
-                let bestModel = metrics.find(m => !/baseline/i.test(m.model || "")) || metrics[0] || null;
-                metrics.forEach(m => {
-                    if (!/baseline/i.test(m.model || "") && bestModel && Number(m.r2_score) > Number(bestModel.r2_score)) {
-                        bestModel = m;
-                    }
-                });
+                let bestModel = metrics.find(m => m.model === selectedModelName)
+                    || metrics.find(m => !/baseline/i.test(m.model || "")) || metrics[0] || null;
 
                 const candidateModels = metrics.filter(m => !/baseline/i.test(m.model || ""));
                 document.getElementById("cand1Header").textContent =
@@ -851,16 +908,19 @@
                 const metricsBody = document.getElementById("metricsTableBody");
                 metricsBody.innerHTML = "";
                 if (metrics.length === 0) {
-                    metricsBody.innerHTML = `<tr><td colspan="4">No validation metrics returned.</td></tr>`;
+                    metricsBody.innerHTML = `<tr><td colspan="7">No validation metrics returned.</td></tr>`;
                 } else {
                     metrics.forEach(m => {
                         const isBest = bestModel && m.model === bestModel.model;
                         metricsBody.innerHTML += `
                             <tr>
-                                <td><span class="model-badge">${m.model}</span>${isBest ? '<span class="best-badge">BEST CANDIDATE</span>' : ''}</td>
+                                <td><span class="model-badge">${m.model}</span>${isBest ? '<span class="best-badge">SELECTED</span>' : ''}</td>
                                 <td>${fmtNum(m.mae ?? m.mae_short_tons)}</td>
                                 <td>${fmtNum(m.rmse ?? m.rmse_short_tons)}</td>
-                                <td><strong>${m.r2_score}</strong></td>
+                                <td><strong>${m.r2_score ?? "—"}</strong></td>
+                                <td>${m.mape_pct != null ? m.mape_pct : "—"}</td>
+                                <td>${m.val_mae != null ? fmtNum(m.val_mae) : "—"}</td>
+                                <td>${m.val_r2 != null ? m.val_r2 : "—"}</td>
                             </tr>
                         `;
                     });
@@ -919,6 +979,18 @@
                 }
 
                 sensitivityPayload = resJson.data;
+                lastSensParams = {
+                    target: currentTargetCol,
+                    state: filters.state || "",
+                    fuel: filters.fuel || "",
+                    model_choice: modelChoice,
+                    sweep_variable: sensitivityPayload.sweep_variable,
+                    min_multiplier: sensitivityPayload.sweep_config.min_multiplier,
+                    max_multiplier: sensitivityPayload.sweep_config.max_multiplier,
+                    steps: sensitivityPayload.sweep_config.steps,
+                    custom_fuel: customFuel || "",
+                    baseline_inputs: sensitivityPayload.baseline_inputs,
+                };
                 if (sensitivityPayload.interpretation_note) {
                     document.getElementById("sensitivityDisclaimer").textContent = sensitivityPayload.interpretation_note;
                 }
@@ -1275,6 +1347,106 @@
                     </tr>
                 `;
             });
+        }
+
+
+        // ---------- Downloads: chart images, chart data, result tables ----------
+        function saveBlob(blob, filename) {
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement("a");
+            a.href = url;
+            a.download = filename;
+            document.body.appendChild(a);
+            a.click();
+            a.remove();
+            setTimeout(() => URL.revokeObjectURL(url), 1000);
+        }
+
+        function chartTitleText(titleId) {
+            const el = document.getElementById(titleId);
+            return (el ? el.textContent : "Chart") + " — " + currentTargetLabel;
+        }
+
+        function downloadChartPng(chart, titleId, fname) {
+            if (!chart) { showStatusBanner("error", "Run a prediction first; there is no chart to download yet."); return; }
+            const src = chart.canvas;
+            const pad = 40;
+            const out = document.createElement("canvas");
+            out.width = src.width;
+            out.height = src.height + pad;
+            const ctx = out.getContext("2d");
+            ctx.fillStyle = "#ffffff";
+            ctx.fillRect(0, 0, out.width, out.height);
+            ctx.fillStyle = "#123524";
+            ctx.font = "bold 16px sans-serif";
+            ctx.fillText(chartTitleText(titleId), 12, 26);
+            ctx.drawImage(src, 0, pad);
+            out.toBlob(blob => saveBlob(blob, `epa_${fname}_${currentTargetCol}.png`), "image/png");
+        }
+
+        function csvCell(v) {
+            const s = v === null || v === undefined ? "" : String(v);
+            return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+        }
+
+        function downloadChartCsv(chart, titleId, fname) {
+            if (!chart) { showStatusBanner("error", "Run a prediction first; there is no chart data yet."); return; }
+            const labels = chart.data.labels || [];
+            const rows = [["series", "x", "y"]];
+            chart.data.datasets.forEach(ds => {
+                (ds.data || []).forEach((pt, i) => {
+                    if (pt !== null && typeof pt === "object") rows.push([ds.label || "", pt.x ?? labels[i] ?? i, pt.y]);
+                    else rows.push([ds.label || "", labels[i] ?? i, pt]);
+                });
+            });
+            const header = [
+                "# chart: " + chartTitleText(titleId),
+                "# target: " + currentTargetCol,
+                "# exported_utc: " + new Date().toISOString(),
+                "# note: model-response visualization, not evidence of a real-world causal effect",
+            ];
+            const csv = header.join("\n") + "\n" + rows.map(r => r.map(csvCell).join(",")).join("\n") + "\n";
+            saveBlob(new Blob([csv], { type: "text/csv" }), `epa_${fname}_${currentTargetCol}.csv`);
+        }
+
+        async function exportResults(kind, part) {
+            const fmt = document.getElementById("exportFormat").value;
+            const p = new URLSearchParams({ export_type: kind, format: fmt });
+            if (kind === "predictions") {
+                if (!lastRunParams) { showStatusBanner("error", "Run a prediction before exporting."); return; }
+                p.set("target", lastRunParams.target);
+                if (lastRunParams.state) p.set("state", lastRunParams.state);
+                if (lastRunParams.fuel) p.set("fuel", lastRunParams.fuel);
+                if (lastRunParams.testYear) p.set("test_year", lastRunParams.testYear);
+                if (lastRunParams.forecastYear) p.set("forecast_year", lastRunParams.forecastYear);
+            } else {
+                if (!lastSensParams) { showStatusBanner("error", "Run the sensitivity analysis before exporting."); return; }
+                const s = lastSensParams;
+                p.set("target", s.target);
+                if (s.state) p.set("state", s.state);
+                if (s.fuel) p.set("fuel", s.fuel);
+                p.set("model_choice", s.model_choice);
+                p.set("sweep_variable", s.sweep_variable);
+                p.set("min_multiplier", s.min_multiplier);
+                p.set("max_multiplier", s.max_multiplier);
+                p.set("steps", s.steps);
+                if (s.custom_fuel) p.set("custom_fuel", s.custom_fuel);
+                p.set("baseline_inputs", JSON.stringify(s.baseline_inputs || {}));
+                p.set("part", part || "curve");
+            }
+            try {
+                const resp = await fetch("/api/export?" + p.toString());
+                if (!resp.ok) {
+                    let msg = "Export failed.";
+                    try { msg = (await resp.json()).message || msg; } catch (_) {}
+                    throw new Error(msg);
+                }
+                const cd = resp.headers.get("Content-Disposition") || "";
+                const m = /filename=([^;]+)/.exec(cd);
+                saveBlob(await resp.blob(), m ? m[1].trim() : `epa_${kind}.${fmt}`);
+            } catch (err) {
+                showStatusBanner("error", `Export error: ${err.message}`);
+            }
         }
 
         function resetPrediction() {
