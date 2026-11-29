@@ -792,7 +792,9 @@ def load_traci_factors():
         cursor.execute("SELECT * FROM TRACI_Factors")
         rows = cursor.fetchall()
         cursor.close()
-        return rows
+        # An empty TRACI_Factors table must fall back to the built-in factors; returning []
+        # would leave every impact category empty and the page would show nothing.
+        return rows or None
     except Error:
         return None
     finally:
@@ -967,6 +969,110 @@ def analysis_rank():
 # ==========================================
 # 5. VISUALIZATION DATA AGGREGATIONS
 # ==========================================
+# ------------------------------------------------------------------
+# Dashboard filters (shared by the dashboard, impact charts and exports)
+# Same names the Visualization page puts in its URL, so a view is reproducible.
+#   states=KY,OH  years=2022,2023  fuel=Coal  unit_type=...  so2_control=...
+#   nox_control=...  min_gross_load=...  min_op_time=...
+# ------------------------------------------------------------------
+def _csv_list(raw):
+    return [x.strip() for x in str(raw or "").split(",") if x.strip()]
+
+
+def parse_dashboard_filters(args):
+    f = {}
+    states = [s.upper() for s in _csv_list(args.get("states"))]
+    if states:
+        f["states"] = states
+    years = []
+    for y in _csv_list(args.get("years")):
+        try:
+            years.append(int(y))
+        except ValueError:
+            pass
+    if years:
+        f["years"] = years
+    for key in ("fuel", "unit_type", "so2_control", "nox_control"):
+        val = (args.get(key) or "").strip()
+        if val:
+            f[key] = val
+    for key in ("min_gross_load", "min_op_time"):
+        raw = args.get(key)
+        if raw not in (None, ""):
+            try:
+                f[key] = float(raw)
+            except ValueError:
+                pass
+    return f
+
+
+def apply_dashboard_filters(df, f):
+    """Pandas twin of the page's client-side filter. Missing values never satisfy a threshold."""
+    if df is None or df.empty or not f:
+        return df
+    mask = pd.Series(True, index=df.index)
+    if f.get("states") and "state" in df.columns:
+        mask &= df["state"].astype(str).str.upper().isin(f["states"])
+    if f.get("years") and "reporting_year" in df.columns:
+        mask &= pd.to_numeric(df["reporting_year"], errors="coerce").isin(f["years"])
+    exact = {
+        "fuel": "primary_fuel_type", "unit_type": "unit_type",
+        "so2_control": "so2_controls", "nox_control": "nox_controls",
+    }
+    for key, col in exact.items():
+        if f.get(key) and col in df.columns:
+            mask &= df[col].astype(str).str.strip().str.lower() == f[key].strip().lower()
+    for key, col in (("min_gross_load", "gross_load_mwh"), ("min_op_time", "sum_of_the_operating_time")):
+        if f.get(key) is not None and col in df.columns:
+            mask &= pd.to_numeric(df[col], errors="coerce") >= f[key]
+    return df[mask]
+
+
+IMPACT_GROUPS = {
+    "state": "state",
+    "fuel": "primary_fuel_type",
+    "unit_type": "unit_type",
+    "year": "reporting_year",
+    "facility": "facility_name",
+}
+
+
+@app.route("/api/visualization/impact", methods=["GET"])
+def visualization_impact():
+    """TRACI potential-impact results for the dashboard's current slice, grouped by one dimension."""
+    group_key = (request.args.get("group_by") or "state").strip()
+    if group_key not in IMPACT_GROUPS:
+        return json_err(f"group_by must be one of: {', '.join(IMPACT_GROUPS)}", 400)
+    filters = collect_filter_params(request.args)
+    dash = parse_dashboard_filters(request.args)
+    try:
+        df = fetch_emissions_dataframe(filters, limit=100000)
+        df = apply_dashboard_filters(df, dash)
+        if df.empty:
+            return json_err("No records match the current filters.", 404)
+
+        db_factors = load_traci_factors()
+        summary = compute_traci_impacts(df, db_factors=db_factors)
+        grouped = compute_traci_by_group(df, IMPACT_GROUPS[group_key], db_factors=db_factors, limit=1000)
+        if group_key == "year":
+            grouped["rows"].sort(key=lambda r: float(r["group"]) if str(r["group"]).replace(".", "", 1).isdigit() else 0)
+        return json_ok({
+            "group_by": group_key,
+            "records": int(len(df)),
+            "filters_applied": {**filters, **dash},
+            "traci_version": summary["traci_version"],
+            "factor_source": summary["factor_source"],
+            "conversion_factor_kg_per_short_ton": summary["conversion_factor_kg_per_short_ton"],
+            "categories": summary["categories"],
+            "factors_used": summary["factors_used"],
+            "grouped": grouped,
+            "disclaimer": summary["disclaimer"],
+            "software_version": PIPELINE_VERSION,
+        })
+    except Error as e:
+        return json_err(f"Database error: {str(e)}", 500)
+
+
 @app.route("/api/visualizations", methods=["GET"])
 @app.route("/api/visualization/data", methods=["GET"])
 def get_visualization_data():
@@ -978,6 +1084,9 @@ def get_visualization_data():
             return json_ok([], message="No records found for visualization.", records=0)
 
         df = calculate_derived_indicators(df)
+        df = apply_dashboard_filters(df, parse_dashboard_filters(request.args))
+        if df.empty:
+            return json_ok([], message="No records found for visualization.", records=0)
 
         # 1. Yearly Trend
         trend_df = (
@@ -1039,7 +1148,8 @@ def get_visualization_data():
             "reporting_year", "primary_fuel_type",
             "gross_load_mwh", "heat_input_mmbtu", "sum_of_the_operating_time",
             "co2_mass_short_tons", "so2_mass_short_tons", "nox_mass_short_tons",
-            "co2_intensity", "so2_intensity", "nox_intensity", "heat_rate"
+            "co2_intensity", "so2_intensity", "nox_intensity", "heat_rate",
+            "operating_utilization_pct",
         ]
         avail_cols = [c for c in raw_cols if c in df.columns]
         # The dashboard filters/aggregates client-side, so it needs the flat rows.
@@ -1053,6 +1163,12 @@ def get_visualization_data():
             by_fuel=records_from_df(fuel_df),
             top_facilities=records_from_df(top_fac_df),
             raw_sample=raw_records[:5000],
+            dataset_identifier=(
+                sorted({str(x) for x in df["dataset_name"].dropna().unique()})
+                if "dataset_name" in df.columns else []
+            ) or ["unknown"],
+            software_version=PIPELINE_VERSION,
+            derived_formulas=DERIVED_FORMULAS,
         )
     except Error as e:
         return json_err(f"Database error: {str(e)}", 500)
@@ -1649,6 +1765,12 @@ def export_data():
 
         df = calculate_derived_indicators(df)
 
+        dash_filters = parse_dashboard_filters(args)
+        if dash_filters:
+            df = apply_dashboard_filters(df, dash_filters)
+            if df.empty:
+                return json_err("No data matched the export filters.", 404)
+
         dataset_names = (
             sorted({str(x) for x in df["dataset_name"].dropna().unique()})
             if "dataset_name" in df.columns else []
@@ -1658,6 +1780,7 @@ def export_data():
             "dataset_identifier": dataset_names or ["unknown"],
             "export_type": export_type,
             "filters_applied": filters,
+            "dashboard_filters": dash_filters,
             "selected_variable": variable,
             "group_by": group_by,
             "source_filter": source_filter or "All Sources",
@@ -1669,26 +1792,50 @@ def export_data():
 
         # ---------------- TRACI ----------------
         if export_type == "traci":
-            conn = get_db_connection()
-            cursor = conn.cursor(dictionary=True)
-            cursor.execute("SELECT * FROM TRACI_Factors")
-            db_factors = cursor.fetchall()
-            cursor.close()
-            conn.close()
-
+            db_factors = load_traci_factors()
             traci_res = compute_traci_impacts(df, db_factors=db_factors)
             repro_metadata["traci_version"] = traci_res["traci_version"]
             repro_metadata["traci_factor_source"] = traci_res["factor_source"]
+            repro_metadata["conversion_factor_kg_per_short_ton"] = traci_res["conversion_factor_kg_per_short_ton"]
+            repro_metadata["interpretation_note"] = traci_res["disclaimer"]
+            repro_metadata["impact_formula"] = (
+                "Impact_c = sum_i(mass_i_kg x CF_i,c); mass_kg = short tons x 907.18474; "
+                "categories are never added together; intensity = Impact_c / gross load MWh"
+            )
+
+            summary_rows = [
+                {k: v for k, v in c.items() if k != "contributions"} for c in traci_res["categories"]
+            ]
+            sheets = {
+                "Impact Summary": pd.DataFrame(summary_rows),
+                "Factors Used": pd.DataFrame(traci_res["factors_used"]),
+            }
+            group_key = (args.get("group_by") or "").strip()
+            if group_key in IMPACT_GROUPS:
+                grouped = compute_traci_by_group(df, IMPACT_GROUPS[group_key], db_factors=db_factors, limit=1000)
+                flat = []
+                for row in grouped["rows"]:
+                    out = {group_key: row["group"], "records": row["records"], "gross_load_mwh": row["gross_load_mwh"]}
+                    for cat, vals in row["impacts"].items():
+                        unit = vals["output_unit"]
+                        out[f"{cat} ({unit})"] = vals["total_impact"]
+                        out[f"{cat} ({unit} per MWh)"] = vals["impact_intensity_per_mwh"]
+                    flat.append(out)
+                sheets[f"Impact by {group_key}"[:31]] = pd.DataFrame(flat)
+                repro_metadata["group_by"] = group_key
+
             if export_format == "json":
                 return Response(
-                    json.dumps({"metadata": repro_metadata, "traci_assessment": traci_res}, indent=2, default=str),
+                    json.dumps({
+                        "metadata": repro_metadata,
+                        "traci_assessment": traci_res,
+                        "grouped_impacts": records_from_df(sheets.get(f"Impact by {group_key}"[:31], pd.DataFrame())),
+                    }, indent=2, default=str),
                     mimetype="application/json",
                     headers={"Content-Disposition": "attachment; filename=epa_traci_assessment.json"},
                 )
-            return build_export_response(
-                export_format, "epa_traci_assessment",
-                {"TRACI Factors Used": pd.DataFrame(traci_res["factors_used"])}, repro_metadata,
-            )
+            main = f"Impact by {group_key}"[:31] if group_key in IMPACT_GROUPS else "Impact Summary"
+            return build_export_response(export_format, "epa_traci_assessment", sheets, repro_metadata, main_sheet=main)
 
         # ---------------- Summary statistics ----------------
         if export_type == "summary":
