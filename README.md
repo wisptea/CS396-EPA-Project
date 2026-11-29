@@ -25,15 +25,16 @@ TABLE OF CONTENTS
 1. PROJECT OVERVIEW
 --------------------------------------------------------------------------------
 This project provides a full-stack web application designed to collect, store, 
-query, analyze, and visualize environmental and power-sector air emissions data 
-across industrial facilities and power generation units.
+query, analyze, model, and visualize environmental and power-sector air 
+emissions data across industrial facilities and power generation units.
 
 The application integrates data from the EPA Clean Air Markets Program Data 
 (CAMPD), environmental characterization factors from EPA TRACI, and user-
 uploaded datasets. Using MySQL for the relational database, Flask for the 
 backend service, and Jinja2 for frontend templating, users can perform 
-faceted searches, natural language queries, inspect unit-level annual metrics, 
-validate/import custom CSV or Excel files, and export filtered data reports.
+faceted searches, natural language queries, interactive visualizations and 
+statistical comparisons, predictive sensitivity analysis, unit-level annual 
+metric inspections, custom CSV/Excel uploads, and filtered data exports.
 
 
 --------------------------------------------------------------------------------
@@ -52,7 +53,7 @@ DATABASE:
 FRONTEND:
   * Templating: Jinja2
   * UI & Styling: CSS (Flexbox / Grid Layouts)
-  * Scripting: Vanilla JavaScript (ES6 Fetch API)
+  * Scripting: Vanilla JavaScript (ES6 Fetch API), jStat
 
 
 --------------------------------------------------------------------------------
@@ -60,42 +61,46 @@ FRONTEND:
 --------------------------------------------------------------------------------
 ```text
 CS396-EPA-Air-Emissions/
+  |-- DataTest/
+        |--invalidDataTest.csv
+        |--validDataTest.csv
   |-- data/
-  |     |-- raw/
-  |     |     |-- emissions-2025/
-  |     |     |-- emissions-daily-2025-ky/
-  |     |     |-- emissions-hourly-2025-ak/
-  |     |     |-- emissions-hourly-2025-dc/
-  |     |     |-- emissions-hourly-2025-me/
-  |     |     |-- emissions-hourly-2025-pr/
-  |     |     |-- emissions-hourly-2025-vt/
-  |     |     |-- facility-2025/
-  |     |     |-- traci_2_2/
   |     |-- seed/
   |           |-- clean_annual_records.csv
+  |           |-- clean_annual_records.paraquet
   |           |-- clean_daily_emissions.csv
+  |           |-- clean_daily_emissions.paraquet
   |           |-- clean_datasets_metadata.csv
+  |           |-- clean_datasets_metadata.paraquet
   |           |-- clean_facilities.csv
-  |           |-- clean_hourly_emissions.csv
+  |           |-- clean_facilities.paraquet
+  |           |-- clean_hourly_emissions.paraquet
   |           |-- clean_traci_factors.csv
+  |           |-- clean_traci_factors.paraquet
   |           |-- clean_units.csv
+  |           |-- clean_units.paraquet
   |           |-- rejected_records_report.csv
   |-- database/
   |     |-- DatabaseCreation.sql
   |-- templates/
+  |     |-- Analysis.html
   |     |-- Download.html
   |     |-- Explorepage.html
   |     |-- Facility-detail.html
   |     |-- Homepage.html
-  |     |-- retrievelpage.html
+  |     |-- Predict.html
   |     |-- Uploadpage.html
-  |-- .env
+  |     |-- Visualization.html
+  |     |-- retrievelpage.html
   |-- .gitignore
+  |-- NatLangSearch.py
+  |-- README
+  |-- analytics.py
   |-- app.py
   |-- cleaner.py
   |-- load_database.py
-  |-- NatLangSearch.py
-  |-- README
+  |-- normalization.py
+  |-- prediction.py
   |-- requirements.txt
 ```
 
@@ -227,9 +232,13 @@ WEB PAGE ROUTES:
   GET /                Renders the Homepage
   GET /explorer        Renders the Data Explorer & search page
   GET /facility-detail Renders the Facility Details breakdown page
-  GET /retrieval       Renders the Data Retrieval wizard page
+  GET /retrieve        Renders the Data Retrieval wizard page
+  GET /analysis        Renders the analysis page
+  GET /visualization   Renders the visualization page
+  GET /prediction      Renders the prediction page
   GET /upload          Renders the Spreadsheet Upload & validation page
   GET /download        Renders the Data Export page
+  GET /facility-detail Renders the facility detail page
 
 RESTFUL API ENDPOINTS:
   GET  /api/stats               Summary record counts across all database tables
@@ -240,6 +249,9 @@ RESTFUL API ENDPOINTS:
   GET  /api/search/advanced     Multi-parameter search (state, fuel, year, ranges)
   GET  /api/search/natural      Natural language query parsing
   GET  /api/search/ranking      Ranked queries (top emitters, lowest emitting units)
+  GET  /api/visualization/data  Filtered records for charts, maps, and stats
+  POST /api/predict/sensitivity One-at-a-time sensitivity curves & scenario runs
+  GET  /api/meta/options        Filter/model metadata options (if enabled)
   POST /api/upload/validate     Spreadsheet validation (schema, nulls, duplicates)
   POST /api/upload/import       Ingests validated spreadsheet data into MySQL
   GET  /api/export              Generates dynamic dataset downloads (.csv or .xlsx)
@@ -263,4 +275,14 @@ RESTFUL API ENDPOINTS:
 
 * Custom Export Engine: Exporter supporting multi-filter constraints to 
   download customized .csv or formatted .xlsx workbooks.
+
+* Analyze TRACI factors on specific facilities using their IDs for a
+  given year
+
+* Visualize the data across a selection of emissions, compare states and their emissions,
+  compare states based on years, a multitude of graph options depending on what is visualized
+  and a comparison analysis
+
+* Predict future emissions using sensitivity and scenarios, along with sensitivity curves
+  and scenario chart comparisons
 ================================================================================
