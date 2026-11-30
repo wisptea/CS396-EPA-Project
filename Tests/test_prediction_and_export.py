@@ -24,7 +24,9 @@ if "mysql.connector" not in sys.modules:
     pkg.connector = mc
     sys.modules.update({"mysql": pkg, "mysql.connector": mc})
 
-from prediction import run_co2_prediction_pipeline, run_sensitivity_and_scenarios  # noqa: E402
+from prediction import (  # noqa: E402
+    add_lag_features, run_co2_prediction_pipeline, run_sensitivity_and_scenarios,
+)
 
 
 def make_fixture(years, seed=0):
@@ -51,8 +53,9 @@ def make_fixture(years, seed=0):
 # ---- prediction -------------------------------------------------------------
 def test_train_validation_test_are_chronological_and_disjoint():
     r = run_co2_prediction_pipeline(make_fixture([2021, 2022, 2023, 2024]))
-    assert (r["training_period"], r["validation_period"], r["testing_period"]) == ("2021-2022", "2023", "2024")
-    assert r["train_records"] == 80 and r["validation_records"] == 40 and r["test_records"] == 40
+    # first year (2021) has no previous year, so it is excluded: train 2022, validate 2023, test 2024
+    assert (r["training_period"], r["validation_period"], r["testing_period"]) == ("2022", "2023", "2024")
+    assert r["train_records"] == 40 and r["validation_records"] == 40 and r["test_records"] == 40
     assert "test year untouched" in r["selection_basis"]
 
 
@@ -75,11 +78,114 @@ def test_single_year_falls_back_to_random_split_and_says_so():
     assert r["split_method"].startswith("Random 80/20")
 
 
-def test_leakage_note_for_emission_targets_and_valid_json():
+def test_leakage_note_and_valid_json():
     r = run_co2_prediction_pipeline(make_fixture([2021, 2022, 2023, 2024]), include_full_predictions=True)
-    assert r["leakage_note"]
+    assert "leakage is controlled" in r["leakage_note"].lower()
     assert len(r["full_predictions"]) == r["test_records"] > len(r["sample_predictions"])
     json.dumps(r, allow_nan=False)
+
+
+# ---- target leakage -----------------------------------------------------------
+SAME_YEAR_DRIVERS = {"gross_load_mwh", "heat_input_mmbtu", "sum_of_the_operating_time", "steam_load_1000_lb"}
+
+
+@pytest.mark.parametrize("target", ["co2_mass_short_tons", "so2_mass_short_tons", "nox_mass_short_tons",
+                                    "gross_load_mwh", "heat_input_mmbtu"])
+def test_no_same_year_numeric_input_for_any_target(target):
+    r = run_co2_prediction_pipeline(make_fixture([2021, 2022, 2023, 2024]), target_col=target)
+    assert not SAME_YEAR_DRIVERS & set(r["features_used"])
+    assert f"prev_year_{target}" in r["features_used"]
+    assert r["leakage_controls"]["same_year_features_excluded"]
+
+
+def test_lag_uses_only_the_previous_calendar_year_of_the_same_unit():
+    d = pd.DataFrame({
+        "facility_id": [1, 1, 1, 2, 2], "unit_id": ["1", "1", "1", "1", "1"],
+        "reporting_year": [2021, 2022, 2024, 2021, 2022],
+        "co2_mass_short_tons": [10.0, 20.0, 40.0, 100.0, 200.0],
+        "gross_load_mwh": [1.0, 2.0, 4.0, 10.0, 20.0],
+    })
+    out, lag_cols = add_lag_features(d, "co2_mass_short_tons")
+    assert "prev_year_co2_mass_short_tons" in lag_cols
+    lag = out["prev_year_co2_mass_short_tons"].tolist()
+    assert np.isnan(lag[0])                  # first year: no history
+    assert lag[1] == 10.0                    # 2022 <- 2021, same unit
+    assert np.isnan(lag[2])                  # 2024: 2023 missing, gap is NOT bridged and NOT zero
+    assert np.isnan(lag[3]) and lag[4] == 100.0   # other facility never borrows from facility 1
+
+
+def test_test_year_same_year_values_cannot_influence_test_predictions():
+    clean = make_fixture([2021, 2022, 2023, 2024])
+    tampered = clean.copy()
+    mask = tampered.reporting_year == 2024
+    tampered.loc[mask, ["gross_load_mwh", "heat_input_mmbtu", "sum_of_the_operating_time"]] *= 1000
+    a = run_co2_prediction_pipeline(clean, include_full_predictions=True)["full_predictions"]
+    b = run_co2_prediction_pipeline(tampered, include_full_predictions=True)["full_predictions"]
+    for col in ("baseline_pred", "candidate_1_pred", "candidate_2_pred"):
+        assert np.allclose([x[col] for x in a], [x[col] for x in b]), col
+
+
+def test_target_for_test_year_is_never_used_as_input():
+    clean = make_fixture([2021, 2022, 2023, 2024])
+    tampered = clean.copy()
+    tampered.loc[tampered.reporting_year == 2024, "co2_mass_short_tons"] = 7.0   # actuals change, inputs must not
+    a = run_co2_prediction_pipeline(clean, include_full_predictions=True)["full_predictions"]
+    b = run_co2_prediction_pipeline(tampered, include_full_predictions=True)["full_predictions"]
+    for col in ("candidate_1_pred", "candidate_2_pred"):
+        assert np.allclose([x[col] for x in a], [x[col] for x in b]), col
+
+
+def _autoregressive_fixture(years, seed=3):
+    """Emissions follow each unit's own history; same-year load is unrelated noise."""
+    rng = np.random.default_rng(seed)
+    rows = []
+    for f in range(1, 41):
+        level = rng.lognormal(mean=11, sigma=1.0)
+        for y in years:
+            level *= rng.uniform(0.97, 1.03)
+            rows.append(dict(
+                facility_id=f, facility_name=f"Plant {f}", unit_id="1", reporting_year=y,
+                state="KY", primary_fuel_type="Coal", unit_type="Boiler",
+                gross_load_mwh=rng.uniform(1e4, 1e6), heat_input_mmbtu=rng.uniform(1e5, 1e7),
+                sum_of_the_operating_time=rng.uniform(1000, 8000), steam_load_1000_lb=np.nan,
+                co2_mass_short_tons=level,
+            ))
+    return pd.DataFrame(rows)
+
+
+def test_first_year_without_history_is_excluded_and_models_learn_from_history():
+    # 3 years is the real-world case (2023-2025): the first year has no previous year.
+    r = run_co2_prediction_pipeline(_autoregressive_fixture([2023, 2024, 2025]))
+    assert r["known_years"] == [2024, 2025]
+    assert r["training_period"] == "2024" and r["testing_period"] == "2025"
+    assert "prev_year_co2_mass_short_tons" in r["features_used"]     # lag really present in training
+    base = next(m for m in r["model_metrics"] if m["model"].startswith("Baseline"))
+    best = next(m for m in r["model_metrics"] if m["model"] == r["selected_model"])
+    assert best["mae"] < base["mae"] * 0.5      # history genuinely helps; a lag-blind model could not do this
+    assert best["r2_score"] > 0.9
+
+
+def test_units_that_skip_a_year_have_no_history_and_are_excluded():
+    d = _autoregressive_fixture([2022, 2023, 2024, 2025])
+    d = d[~((d.facility_id == 1) & (d.reporting_year == 2024))]      # facility 1 skips 2024
+    r = run_co2_prediction_pipeline(d, include_full_predictions=True)
+    assert 1 not in {x["facility_id"] for x in r["full_predictions"] if x["reporting_year"] == 2025}
+
+
+def test_single_year_data_is_flagged_not_silently_leaky():
+    r = run_co2_prediction_pipeline(make_fixture([2024]))
+    assert not SAME_YEAR_DRIVERS & set(r["features_used"])
+    assert "Only one reporting year" in r["leakage_note"]
+
+
+def test_forecast_is_recursive_and_json_safe():
+    r = run_co2_prediction_pipeline(make_fixture([2021, 2022, 2023, 2024]), forecast_year=2027)
+    f = r["future_forecast"]
+    assert f["forecast_years"] == [2025, 2026, 2027] and f["base_year"] == 2024
+    assert f["units_forecast"] == 40 and f["facility_forecasts"]
+    assert [p["year"] for p in f["projected_series"]] == [2025, 2026, 2027]
+    assert "Recursive" in f["method_note"]
+    json.dumps(f, allow_nan=False)
 
 
 # ---- sensitivity ------------------------------------------------------------
@@ -93,6 +199,11 @@ def test_oat_curve_scenarios_and_range_flags():
     pct = s["scenarios"][1]["percentage_change"]
     expected = (s["scenarios"][1]["predicted_value"] - s["baseline_prediction"]) / s["baseline_prediction"] * 100
     assert pct == pytest.approx(expected, abs=0.02)
+
+
+def test_sensitivity_model_is_labelled_explanatory():
+    s = run_sensitivity_and_scenarios(make_fixture([2021, 2022, 2023, 2024]))
+    assert s["model_scope"] == "explanatory" and "NOT the leak-free" in s["model_scope_note"]
 
 
 def test_best_model_choice_uses_validation_year():
@@ -154,7 +265,7 @@ def test_predictions_export_has_full_test_set_and_periods(client):
     wb = _wb(r)
     assert wb["Test Predictions"].max_row - 1 == 40
     meta = {row[0].value: row[1].value for row in wb["Metadata"].iter_rows(min_row=2)}
-    assert meta["training_period"] == "2021-2022" and meta["validation_period"] == "2023"
+    assert meta["training_period"] == "2022" and meta["validation_period"] == "2023"
     assert meta["testing_period"] == "2024" and meta["pipeline_version"]
 
 

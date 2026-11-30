@@ -9,7 +9,7 @@ from sklearn.metrics import mean_absolute_error, mean_squared_error, r2_score
 from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import OneHotEncoder, StandardScaler
 
-PIPELINE_VERSION = "2.2.0"
+PIPELINE_VERSION = "2.3.0"
 
 MODEL_HYPERPARAMETERS = {
     "Baseline (Mean Predictor)": {"strategy": "mean"},
@@ -53,7 +53,75 @@ def _build_regressor(kind="rf"):
 
 
 EMISSION_TARGETS = {"co2_mass_short_tons", "so2_mass_short_tons", "nox_mass_short_tons"}
-LEAKAGE_FEATURES = {"heat_input_mmbtu", "gross_load_mwh"}
+
+# Target-leakage control (prediction module)
+# -----------------------------------------
+# Same-year gross load, heat input and operating time (almost) determine same-year
+# emissions, so they must not be inputs to a model that claims to PREDICT. The prediction
+# module therefore uses only information from the previous calendar year of the same unit
+# (prev_year_<column>) plus static categories (fuel, unit type, state).
+# The sensitivity module intentionally keeps same-year drivers: the Phase 2 spec asks users
+# to vary gross load / heat input and watch the model respond, which describes model
+# behaviour and is labelled "explanatory", not predictive.
+LAG_PREFIX = "prev_year_"
+LAG_DRIVER_COLUMNS = ["gross_load_mwh", "heat_input_mmbtu", "sum_of_the_operating_time"]
+
+
+def add_lag_features(df, target_col):
+    """Adds previous-calendar-year values of the target and the driver columns, per unit.
+
+    A lag exists only when the same (facility_id, unit_id) has a record in exactly the
+    previous reporting year; gaps stay missing (NaN) and are never filled with zero.
+    Returns (frame_with_lags, lag_column_names). The original index is preserved.
+    """
+    out = df.copy()
+    keys = ["facility_id", "unit_id", "reporting_year"]
+    if not set(keys).issubset(out.columns):
+        return out, []
+
+    out["reporting_year"] = pd.to_numeric(out["reporting_year"], errors="coerce")
+    sources = [target_col] + [c for c in LAG_DRIVER_COLUMNS if c != target_col and c in out.columns]
+    for col in sources:
+        out[col] = pd.to_numeric(out[col], errors="coerce")
+
+    prior = out[keys + sources].copy()
+    prior = prior.dropna(subset=["reporting_year"])
+    prior["reporting_year"] = prior["reporting_year"] + 1          # value of year Y feeds year Y+1
+    prior = prior.rename(columns={c: LAG_PREFIX + c for c in sources})
+    prior = prior.drop_duplicates(subset=keys)
+
+    original_index = out.index
+    out = out.reset_index(drop=True).merge(prior, on=keys, how="left")
+    out.index = original_index
+    lag_cols = [LAG_PREFIX + c for c in sources]
+    return out, lag_cols
+
+
+def _prepare_leak_free_frame(df, target_col):
+    """Coerces numerics, adds lag features, drops rows without a target.
+
+    Returns (frame, lag_feature_names, categorical_features, raw_numeric_columns).
+    Lag columns that are empty everywhere (for example single-year data) are dropped.
+    """
+    raw_numeric = [c for c in NUMERIC_CANDIDATES if c in df.columns and c != target_col]
+    work = df.copy()
+    for col in raw_numeric + [target_col]:
+        work[col] = pd.to_numeric(work[col], errors="coerce")
+
+    work, lag_cols = add_lag_features(work, target_col)
+    work = work.dropna(subset=[target_col]).copy()
+    lag_cols = [c for c in lag_cols if work[c].notna().any()]
+
+    # A unit with no record in the previous reporting year has no history to predict from
+    # (this includes every unit in the first year of data). Keeping those rows would put an
+    # all-empty lag column into the training years, so the models could not learn from
+    # history at all. They are excluded instead; units that skipped a year are excluded too.
+    target_lag = LAG_PREFIX + target_col
+    if target_lag in lag_cols:
+        work = work[work[target_lag].notna()].copy()
+        lag_cols = [c for c in lag_cols if work[c].notna().any()]
+    categorical = [c for c in CATEGORICAL_CANDIDATES if c in work.columns]
+    return work, lag_cols, categorical, raw_numeric
 
 
 def _finite(x, ndigits=4):
@@ -144,14 +212,9 @@ def run_co2_prediction_pipeline(
     include_full_predictions=False,
 ):
     target_col = _resolve_target(target_col)
-    numeric_features = [c for c in NUMERIC_CANDIDATES if c in df.columns and c != target_col]
-    categorical_features = [c for c in CATEGORICAL_CANDIDATES if c in df.columns]
+    # Leak-free inputs: previous-year values of the same unit + static categories only.
+    clean_df, numeric_features, categorical_features, raw_numeric = _prepare_leak_free_frame(df, target_col)
     all_features = numeric_features + categorical_features
-
-    clean_df = df.dropna(subset=[target_col]).copy()
-    for col in numeric_features + [target_col]:
-        clean_df[col] = pd.to_numeric(clean_df[col], errors="coerce")
-    clean_df = clean_df.dropna(subset=[target_col])
 
     if len(clean_df) < 10:
         raise ValueError("Not enough valid records (minimum 10 required) to train and evaluate models.")
@@ -212,7 +275,7 @@ def run_co2_prediction_pipeline(
     candidate_idx = 0
     for model_name, kind, regressor in models:
         clf = Pipeline(steps=[
-            ("preprocessor", build_preprocessor(numeric_features, categorical_features)),
+            ("preprocessor", build_preprocessor(numeric_features, categorical_features, add_indicator=True)),
             ("regressor", regressor),
         ])
         clf.fit(X_train, y_train)
@@ -257,7 +320,7 @@ def run_co2_prediction_pipeline(
         selection_basis = "Lowest MAE on the test set (no validation year available; test scores are optimistic)"
 
     training_ranges = {}
-    for feat in numeric_features:
+    for feat in raw_numeric + numeric_features:
         valid_s = clean_df[feat].dropna()
         if not valid_s.empty:
             training_ranges[feat] = {
@@ -297,18 +360,35 @@ def run_co2_prediction_pipeline(
                 "unit_type": str(r.get("unit_type", "Unknown")),
                 "actual_target": round(float(r[target_col]), 2),
             }
-            for feat in numeric_features:
+            for feat in raw_numeric:
                 unit_dict[feat] = round(float(r[feat]), 2) if pd.notna(r[feat]) else 0.0
             baseline_units.append(unit_dict)
 
-    leakage_note = None
-    if target_col in EMISSION_TARGETS and LEAKAGE_FEATURES & set(numeric_features):
+    excluded_same_year = [c for c in NUMERIC_CANDIDATES if c in df.columns and c != target_col]
+    if numeric_features:
         leakage_note = (
-            "Same-year heat input and gross load almost determine emissions "
-            "(emissions = fuel burned x emission factor), so high scores here "
-            "describe how well the model recovers that relationship, not how well it "
-            "forecasts future emissions. Use previous-year values for genuine prediction."
+            "Target leakage is controlled: same-year "
+            + ", ".join(excluded_same_year)
+            + " are NOT used as inputs. Predictions use only the previous calendar year's values "
+            "for the same unit (prev_year_* features) plus fuel, unit type and state. Units with no "
+            "previous-year record get a median fill with a missing-flag, and the final test year is "
+            "predicted without any information from that year. Rows with no previous-year record "
+            "(including the first year in the data) are excluded because there is no history to predict from."
         )
+    else:
+        leakage_note = (
+            "Only one reporting year was found, so no previous-year history exists. Same-year "
+            "load, heat input and operating time are still excluded to avoid leakage, which leaves "
+            "only fuel, unit type and state as inputs; expect weak predictions. Load more years "
+            "for a genuine forecast."
+        )
+    leakage_controls = {
+        "same_year_features_excluded": excluded_same_year,
+        "lag_features_used": numeric_features,
+        "lag_rule": "value from the same facility/unit in exactly the previous reporting year; gaps stay missing",
+        "rows_excluded": "units with no record in the previous reporting year (including the first year of data)",
+        "missing_driver_lag_handling": "median imputation plus a missing-indicator flag (fit on training data only)",
+    }
 
     result = {
         "pipeline_version": PIPELINE_VERSION,
@@ -328,6 +408,7 @@ def run_co2_prediction_pipeline(
         "selected_model": best_model_label,
         "selection_basis": selection_basis,
         "leakage_note": leakage_note,
+        "leakage_controls": leakage_controls,
         "training_ranges": training_ranges,
         "baseline_units": baseline_units,
         "model_metrics": evaluation_results,
@@ -536,11 +617,26 @@ def run_sensitivity_and_scenarios(
         },
         "oat_curve": oat_curve,
         "scenarios": scenarios_out,
+        "model_scope": "explanatory",
+        "model_scope_note": (
+            "The sensitivity model deliberately uses same-year gross load, heat input and operating "
+            "time so users can see how the fitted model responds to them. It describes model "
+            "behaviour; it is NOT the leak-free predictive model evaluated in the prediction module."
+        ),
         "interpretation_note": (
             "Sensitivity and scenario outputs illustrate how the fitted statistical model responds to "
             "perturbed inputs; they do not by themselves prove a real-world causal effect."
         ),
     }
+
+
+def _driver_slope(history, column):
+    """Damped (half) linear trend per year for one unit's driver column; 0 when undefined."""
+    valid = history[["reporting_year", column]].dropna()
+    if len(valid) >= 2 and valid["reporting_year"].nunique() >= 2:
+        slope = np.polyfit(valid["reporting_year"].astype(float), valid[column].astype(float), 1)[0]
+        return float(slope) * 0.5
+    return 0.0
 
 
 def generate_future_forecast(
@@ -552,13 +648,23 @@ def generate_future_forecast(
     best_model_label,
     forecast_year=None,
 ):
+    """Recursive, leak-free multi-year forecast.
+
+    The model only sees previous-year values. Year L+1 is predicted from the last actual
+    year L; year L+2 then uses the L+1 *prediction* for the target and trend-projected
+    drivers for load, heat input and operating time, and so on. Only units that reported in
+    the latest known year are forecast. Uncertainty grows with every step.
+    """
     if "reporting_year" not in clean_df.columns or clean_df["reporting_year"].dropna().empty:
+        return None
+    group_cols = [c for c in ["facility_id", "unit_id"] if c in clean_df.columns]
+    if not group_cols or not numeric_features:
         return None
 
     all_features = numeric_features + categorical_features
     full_pipeline = Pipeline(
         steps=[
-            ("preprocessor", build_preprocessor(numeric_features, categorical_features)),
+            ("preprocessor", build_preprocessor(numeric_features, categorical_features, add_indicator=True)),
             ("regressor", best_regressor),
         ]
     )
@@ -588,56 +694,64 @@ def generate_future_forecast(
         for _, row in hist_yearly.iterrows()
     ]
 
-    group_cols = [c for c in ["facility_id", "unit_id"] if c in clean_df.columns]
-    if not group_cols:
-        return None
+    # Names of the underlying columns behind each lag feature (target + drivers).
+    sources = [f[len(LAG_PREFIX):] for f in numeric_features if f.startswith(LAG_PREFIX)]
+    drivers = [c for c in sources if c != target_col]
 
-    future_rows = []
+    units = []
     for _, grp in clean_df.groupby(group_cols):
         grp_sorted = grp.sort_values("reporting_year")
-        latest_row = grp_sorted.iloc[-1].to_dict()
+        latest = grp_sorted.iloc[-1]
+        if int(latest["reporting_year"]) != max_known_year:
+            continue  # not active in the latest year -> not forecast
+        rec = {
+            "facility_id": latest.get("facility_id"),
+            "facility_name": latest.get("facility_name", "Unknown"),
+            "unit_id": latest.get("unit_id", "—"),
+            "state": latest.get("state", "Unknown"),
+            "primary_fuel_type": latest.get("primary_fuel_type", "Unknown"),
+            "last_actual_target": float(latest[target_col]),
+            "_target_state": float(latest[target_col]),
+        }
+        if "unit_type" in categorical_features:
+            rec["unit_type"] = latest.get("unit_type", "Unknown")
+        for col in drivers:
+            base_val = latest.get(col)
+            rec[f"_base_{col}"] = float(base_val) if pd.notna(base_val) else np.nan
+            rec[f"_slope_{col}"] = _driver_slope(grp_sorted, col)
+        units.append(rec)
 
-        slopes = {}
-        for feat in numeric_features:
-            valid = grp_sorted[["reporting_year", feat]].dropna()
-            if len(valid) >= 2 and valid["reporting_year"].nunique() >= 2:
-                lr = LinearRegression()
-                lr.fit(valid[["reporting_year"]], valid[feat])
-                slopes[feat] = float(lr.coef_[0]) * 0.5
-            else:
-                slopes[feat] = 0.0
-
-        last_yr = int(latest_row["reporting_year"])
-        for f_year in future_years:
-            dt = f_year - last_yr
-            proj_row = {
-                "facility_id": latest_row.get("facility_id"),
-                "facility_name": latest_row.get("facility_name", "Unknown"),
-                "unit_id": latest_row.get("unit_id", "—"),
-                "state": latest_row.get("state", "Unknown"),
-                "primary_fuel_type": latest_row.get("primary_fuel_type", "Unknown"),
-                "reporting_year": f_year,
-                "last_actual_target": float(latest_row.get(target_col, 0.0)),
-            }
-            if "unit_type" in categorical_features:
-                proj_row["unit_type"] = latest_row.get("unit_type", "Unknown")
-
-            for feat in numeric_features:
-                base_val = latest_row.get(feat)
-                if pd.notna(base_val):
-                    proj_row[feat] = max(0.0, float(base_val) + slopes[feat] * dt)
-                else:
-                    proj_row[feat] = np.nan
-
-            future_rows.append(proj_row)
-
-    if not future_rows:
+    if not units:
         return None
+    state_df = pd.DataFrame(units)
 
-    future_df = pd.DataFrame(future_rows)
-    future_df["predicted_value"] = np.maximum(
-        0.0, full_pipeline.predict(future_df[all_features])
-    )
+    # carried "previous year" values for the first forecast year = last actual values
+    prev_values = {target_col: state_df["_target_state"].to_numpy(dtype=float)}
+    for col in drivers:
+        prev_values[col] = state_df[f"_base_{col}"].to_numpy(dtype=float)
+
+    yearly_frames = []
+    for step, f_year in enumerate(future_years, start=1):
+        X = pd.DataFrame(index=state_df.index)
+        for cat in categorical_features:
+            X[cat] = state_df[cat] if cat in state_df.columns else "Unknown"
+        for col in sources:
+            X[LAG_PREFIX + col] = prev_values[col]
+        preds = np.maximum(0.0, full_pipeline.predict(X[all_features]))
+
+        frame = state_df[["facility_id", "facility_name", "unit_id", "state",
+                          "primary_fuel_type", "last_actual_target"]].copy()
+        frame["reporting_year"] = f_year
+        frame["predicted_value"] = preds
+        yearly_frames.append(frame)
+
+        # roll forward: this year's prediction / projected drivers become next year's "previous year"
+        prev_values[target_col] = preds
+        for col in drivers:
+            projected = state_df[f"_base_{col}"] + state_df[f"_slope_{col}"] * step
+            prev_values[col] = np.maximum(0.0, projected.to_numpy(dtype=float))
+
+    future_df = pd.concat(yearly_frames, ignore_index=True)
 
     proj_yearly = (
         future_df.groupby("reporting_year")["predicted_value"]
@@ -662,7 +776,7 @@ def generate_future_forecast(
     )
     facility_forecasts = []
     for _, r in final_year_df.iterrows():
-        last_val = r["last_actual_target"]
+        last_val = float(r["last_actual_target"])
         pred_val = float(r["predicted_value"])
         pct_change = ((pred_val - last_val) / last_val * 100.0) if last_val > 0 else 0.0
         facility_forecasts.append({
@@ -685,13 +799,22 @@ def generate_future_forecast(
         "historical_series": historical_series,
         "projected_series": projected_series,
         "facility_forecasts": facility_forecasts,
+        "units_forecast": int(len(state_df)),
+        "method_note": (
+            "Recursive forecast: each year is predicted from the previous year's values. After the "
+            "first forecast year the target input is the model's own earlier prediction and load, "
+            "heat input and operating time follow a damped per-unit linear trend, so uncertainty "
+            "grows with the horizon. Only units that reported in the latest known year are forecast."
+        ),
     }
 
 
-def build_preprocessor(numeric_features, categorical_features):
+def build_preprocessor(numeric_features, categorical_features, add_indicator=False):
+    # add_indicator=True appends a 0/1 "was missing" flag per numeric column that had gaps
+    # in training, so a unit with no previous-year record is not silently treated as typical.
     numeric_transformer = Pipeline(
         steps=[
-            ("imputer", SimpleImputer(strategy="median")),
+            ("imputer", SimpleImputer(strategy="median", add_indicator=add_indicator)),
             ("scaler", StandardScaler()),
         ]
     )
