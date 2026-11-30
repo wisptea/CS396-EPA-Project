@@ -2,7 +2,7 @@
 
 - **Status:** Phase 2 complete (analysis, visualization, TRACI impact assessment, prediction, sensitivity/scenario analysis)
 - **Course:** CS396
-- **Pipeline version:** 2.2.0
+- **Pipeline version:** 2.3.0
 
 ---
 
@@ -142,8 +142,8 @@ All Phase 2 analysis runs on `Annual_Emissions` joined to `Facilities`, `Units` 
 
 #### Step 1: Clone
 ```bash
-git clone https://github.com/wisptea/CS396-EPA-Project
-cd CS396-EPA-Project
+git clone https://github.com/your-username/CS396-EPA-Air-Emissions.git
+cd CS396-EPA-Air-Emissions
 ```
 
 #### Step 2: Virtual environment
@@ -232,7 +232,7 @@ node tests/viz_helpers.test.js Visualization.html
 
 | Test file | What it covers |
 |---|---|
-| `test_prediction_and_export.py` | Chronological train/validation/test split and disjointness; baseline plus two candidate models with MAE/RMSE/R²/MAPE; disclosure when no validation year exists; random-split fallback for single-year data; leakage note and JSON validity; sensitivity curve, scenario percentage-change math, out-of-range flags, unseen-category warnings; export routes (XLSX/CSV/JSON), metadata contents, and clean 404s when no rows match |
+| `test_prediction_and_export.py` | Chronological train/validation/test split and disjointness; **target-leakage checks** (no same-year inputs for any target, lags only from the exact previous year of the same unit, test-year drivers and actuals cannot influence test predictions); recursive forecast; baseline plus two candidate models with MAE/RMSE/R²/MAPE; disclosure when no validation year exists; random-split fallback for single-year data; leakage note and JSON validity; sensitivity curve, scenario percentage-change math, out-of-range flags, unseen-category warnings; export routes (XLSX/CSV/JSON), metadata contents, and clean 404s when no rows match |
 | `test_visualization_backend.py` | Dashboard filter semantics (a missing value never satisfies a minimum); filter parsing; visualization data carrying export metadata and nulls instead of zeros; TRACI endpoint (each category keeps its own unit, groups sum to the overall total, result matches a manual calculation, intensity undefined rather than zero without load); TRACI and filtered-record exports; error responses |
 | `viz_helpers.test.js` | Pure front-end helpers extracted from `Visualization.html` (the block between the `BEGIN viz-helpers` / `END viz-helpers` markers): missing values stay missing, intensity aggregates as total/total, division by zero is undefined, leap-year utilization hours, filter and URL-parameter round trips, CSV escaping, and Plotly-trace flattening |
 
@@ -305,7 +305,7 @@ All JSON endpoints use one envelope: `{"status": "success" | "error", "data": ..
 - **Comparisons and rankings:** facilities, units, states, fuels, unit types, reporting years, and units with versus without a SO2 or NOx control.
 - **TRACI impact assessment:** potential impacts by facility, unit, state, fuel or year, each category in its own unit, optionally per MWh.
 - **Interactive dashboard (Plotly):** line, bar, histogram, box, scatter, correlation heat map, rankings, and a US facility map, with filters, tooltips, descriptive titles and units, PNG export, and chart-data export.
-- **Prediction:** a mean baseline plus Ridge regression and Random Forest, evaluated on a chronological split.
+- **Prediction (leak-free):** a mean baseline plus Ridge regression and Random Forest, evaluated on a chronological split using only previous-year information, with a recursive multi-year forecast.
 - **Sensitivity and scenarios:** a sensitivity curve with the baseline marked and out-of-training-range inputs flagged, plus a bar chart comparing named scenarios with the baseline.
 
 ---
@@ -341,14 +341,17 @@ Each record (one unit in one year) is treated as an independent observation, but
 ### Prediction
 
 - **Targets:** CO2, SO2 or NOx mass, gross load, heat input, or operating time.
-- **Features:** gross load, heat input, operating time, steam load, primary fuel type, unit type, and state.
+- **Features:** previous-calendar-year values of the same unit (`prev_year_<target>`, `prev_year_gross_load_mwh`, `prev_year_heat_input_mmbtu`, `prev_year_sum_of_the_operating_time`) plus primary fuel type, unit type and state.
 - **Split:** earlier years train, the year before the test year validates, and the most recent year is the final test. Model selection uses validation MAE so the test year stays untouched. With only two years there is no validation year and test scores are labeled optimistic. With a single year the app uses a random 80/20 split and says so.
 - **Models:** mean baseline, Ridge regression, and Random Forest (hyperparameters are returned with every result).
 - **Metrics:** MAE, RMSE, R², and MAPE (computed over non-zero actuals only).
-- **Target leakage:** for emission targets, same-year heat input and gross load almost determine emissions (emissions = fuel burned x emission factor). High scores therefore show how well the model recovers that relationship, not how well it forecasts the future. The app returns a `leakage_note` whenever this applies.
-- **Forecast:** future inputs are projected with a damped (half-slope) per-unit linear trend and then passed to the best model. Treat it as a scenario illustration, not a validated forecast.
+- **Target leakage control:** same-year gross load, heat input, operating time and steam load are **not** model inputs, because for emission targets they almost determine the answer (emissions = fuel burned x emission factor). A lag is taken only from the same facility/unit in *exactly* the previous reporting year; gaps are never bridged or filled with zero. Rows with no previous-year record (every unit in the first year of data, and any unit that skipped a year) are excluded, because there is no history to predict from. Gaps in the load/heat-input/operating-time lags are filled with the training median plus a missing-flag. The result reports `leakage_controls` (what was excluded and used), and tests verify that changing the test year's same-year values or actuals cannot change its predictions.
+- **Single-year data:** no history exists, so only fuel, unit type and state are used and the app says so; expect weak predictions.
+- **Forecast:** recursive and leak-free. The first forecast year uses the last actual year; later years use the model's own earlier prediction for the target and a damped (half-slope) per-unit linear trend for load, heat input and operating time. Only units that reported in the latest known year are forecast, and uncertainty grows with the horizon, so treat it as a scenario illustration rather than a validated forecast.
 
 ### Sensitivity and scenarios
+
+The sensitivity model is **explanatory, not predictive**: the Phase 2 spec asks users to vary same-year gross load and heat input, so this model deliberately keeps them as inputs (it is labeled `model_scope: explanatory` in the output). It describes how the fitted model responds; it is separate from the leak-free predictive model evaluated above.
 
 The model is fit on all selected records, then one input is varied (as a multiplier of its baseline) while all other inputs are held constant. Output includes input value, prediction, absolute change, and percentage change: `(scenario - baseline) / baseline x 100`. Named scenarios are: Baseline, Gross Load +10%, Heat Input -5%, Fuel Switch, and High-Efficiency Combined. Any input outside the training range, or a category never seen in training, is flagged.
 
@@ -376,7 +379,8 @@ Dashboard charts can be exported as PNG images or as flattened chart data (CSV w
 
 ## 13. Known Limitations
 
-- Prediction uses same-year load and heat input and no lagged (previous-year) values, so emission-target scores reflect an accounting relationship rather than true forecasting skill (see Section 11).
+- Prediction needs history, so the first reporting year is used only as the source of previous-year values, not as a prediction row. With three years of data (for example 2023-2025) that leaves two usable years: the model trains on 2024 and is tested on 2025, with no separate validation year, so model selection falls back to the test year and is labeled optimistic. Four or more years restore a validation year. Units new to the data or that skip a year are not predicted. Scores are lower than a same-year model, but they measure genuine next-year prediction.
+- The sensitivity model is explanatory and uses same-year drivers on purpose (see Section 11).
 - Models are refit on each request; they are not persisted.
 - Comparisons treat records as independent even though units repeat across years.
 - Queries are capped at 100,000 annual records per request.
