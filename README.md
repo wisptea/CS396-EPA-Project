@@ -142,8 +142,8 @@ All Phase 2 analysis runs on `Annual_Emissions` joined to `Facilities`, `Units` 
 
 #### Step 1: Clone
 ```bash
-git clone https://github.com/your-username/CS396-EPA-Air-Emissions.git
-cd CS396-EPA-Air-Emissions
+git clone https://github.com/wisptea/CS396-EPA-Project
+cd CS396-EPA-Project
 ```
 
 #### Step 2: Virtual environment
